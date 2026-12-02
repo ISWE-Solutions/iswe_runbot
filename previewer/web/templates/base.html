@@ -44,6 +44,10 @@
       {{ nav_link('/admin/users', 'bi-people-fill', 'Users', path.startswith('/admin/users')) }}
       {{ nav_link('/admin/system', 'bi-cpu-fill', 'System', path.startswith('/admin/system')) }}
     </ul>
+    <div class="nav-section">Help</div>
+    <ul class="nav">
+      {{ nav_link('/manual', 'bi-book-fill', 'Manual', path.startswith('/manual')) }}
+    </ul>
     <div class="nav-section">Session</div>
     <form method="post" action="/logout" class="m-0">
       <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
@@ -55,6 +59,8 @@
   <div id="main">
     {% if self.tabs() | trim %}<div class="tabs-bar">{% block tabs %}{% endblock %}</div>{% endif %}
     <main class="page">
+      {% set help_url = manual_help(request) if not path.startswith('/manual') else none %}
+      {% if help_url %}<a href="{{ help_url }}" class="help-link" data-help><i class="bi bi-question-circle"></i> Help for this page</a>{% endif %}
       {% for f in pop_flashes(request) %}
       <div class="alert-strip {{ f.kind }} mb-4 rounded-lg border px-4 py-3 text-sm
         {% if f.kind == 'error' %}border-red-200 bg-red-50 text-red-800

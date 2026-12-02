@@ -25,6 +25,7 @@ previewer/
   mailer.py        outgoing email over SMTP (System > Mail): config(), ready(), send() -> MailError
   alerts.py        build alerts (System > Alerts): Slack, Teams, Discord, Google Chat, JSON webhook, email
   cli.py           python -m previewer.cli seed | create-user
+  manual/          in-app manual chapters NN-slug.md (front matter: title, covers), shown at /manual
   web/             FastAPI app (main.py), routes, Jinja + HTMX templates, Tailwind
   worker/          python -m previewer.worker: job loop, build pipeline, Docker ops
 migrations/        Alembic (runs on app start via scripts/start-app.sh)
@@ -83,6 +84,10 @@ Dashboard: http://preview.localhost (browsers and curl resolve `*.localhost` to 
   `ModuleSet` = named collection on a project. The worker computes `modules.plan()` from the
   exported files before Odoo runs and saves `Build.install_plan`; missing dependencies fail the
   build with `modules.explain()`. The web side uses `deps.module_plan()` (same plan from GitHub).
+- Python packages: after the install plan, `pipeline.python_requirements` merges every requirements.txt in
+  the repos (root + one level) with `external_dependencies['python']` from the manifests of the modules
+  being installed (incl. Enterprise); `docker_ops.ensure_image` builds one cached `previewer-odoo:<ver>-<hash>`
+  image per package list (plain `odoo:<ver>` when there are none).
 - Failure diagnosis: on every failed build the worker runs `diagnose.diagnose()` over the build
   log (with in-container mount -> repo/ref `Source`s for GitHub links, plus OOM/timeout/health
   `Signals`), saves `Build.diagnosis` and puts `diagnose.headline()` first in error_summary.
@@ -139,6 +144,11 @@ Dashboard: http://preview.localhost (browsers and curl resolve `*.localhost` to 
 - Email: System > Mail stores `smtp_*` settings (`smtp_password_enc` Fernet-encrypted; validation in
   `system_view.save_mail`). Alerts call `mailer.send(s, to, subject, body)`; it raises `MailError` with a
   screen-ready message and never logs or renders the password.
+- Manual: every screen (GET page route) is documented in a `previewer/manual/NN-slug.md` chapter whose
+  `covers:` lists its route path (System tabs as `/admin/system?tab=x`); every Settings label and alert
+  channel is named in the System chapter. `tests/test_web_manual.py` enforces this, and the Help link on
+  each page comes from the same list (`web/manual.help_for`). New screen, field or behaviour = update the
+  manual in the same change.
 - Build status values: queued, building, running, sleeping, failed, stopped, removed.
 - Python 3.12, SQLAlchemy 2.0 style (`select()`), type hints, small modules, no comments
   that restate the code.

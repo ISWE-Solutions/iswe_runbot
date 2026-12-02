@@ -32,12 +32,15 @@ from .routes import (  # noqa: E402
     accounts, admin, auth, board, forward_auth, branches, builds, combos, dependencies, friendly, health, modules,
     access, plain, projects, webhooks,
 )
-from . import failure_view, module_view, selection, system_view, test_view, waking  # noqa: E402
+from . import failure_view, manual, module_view, selection, system_view, test_view, waking  # noqa: E402
+from .routes import manual as manual_routes  # noqa: E402
 from .deps import templates  # noqa: E402
 from .views import (  # noqa: E402
     detail_url, error_headline, friendly_path, github_base, served_version, unbuilt_commit,
 )
 
+templates.env.globals.update(manual_help=lambda request: manual.help_for(
+    getattr(request.scope.get("route"), "path", None), request.query_params.get("tab")))
 templates.env.globals.update(friendly_path=friendly_path, served_version=served_version,
                              github_base=github_base, error_headline=error_headline,
                              card_style=board.card_style, dep_summary=selection.dep_summary,
@@ -141,7 +144,7 @@ def app_css():
 app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
 
 for module in (health, auth, board, projects, combos, plain, dependencies, modules, branches,
-               builds, accounts, admin):
+               builds, accounts, admin, manual_routes):
     app.include_router(module.router)
 app.include_router(accounts.alias_router)
 app.include_router(forward_auth.router)
