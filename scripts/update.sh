@@ -78,6 +78,11 @@ if [ "$STATE" != healthy ]; then
   exit 1
 fi
 echo "$SHA" > REVISION
+# Each rebuild leaves the previous app image untagged and adds build cache; drop those (never
+# volumes, never images a container uses). Cache used in the last 7 days stays for fast updates.
+IMAGES=$(docker image prune -f 2>&1 | tail -1) || IMAGES="image prune failed"
+CACHE=$(docker builder prune -f --filter until=168h 2>&1 | tail -1) || CACHE="build cache prune failed"
+echo "Freed Docker space. Untagged images: $IMAGES; build cache: $CACHE"
 echo "Updated ${CURRENT:0:7} -> ${SHA:0:7}. Roll back with: $0 $CURRENT"
 exit 0
 }

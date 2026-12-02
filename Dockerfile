@@ -19,4 +19,6 @@ COPY . .
 # Outside previewer/ so the dev bind mount of the source does not hide it
 COPY --from=css /out/app.css /app/build/app.css
 ENV PYTHONUNBUFFERED=1 CSS_PATH=/app/build/app.css
+# The worker prunes untagged images with this label (the old copy each rebuild leaves behind)
+LABEL previewer.app="1"
 CMD ["sh", "scripts/start-app.sh"]

@@ -141,3 +141,27 @@ def test_cpu_percent_from_two_samples():
     automation._prev_cpu.clear()
     assert automation._cpu_percent(1, sample(100, 1000)) is None
     assert automation._cpu_percent(1, sample(150, 1100)) == 200.0
+
+
+def test_access_log_is_emptied_once_too_big_and_reading_starts_over(tmp_path):
+    log, state = tmp_path / "access.log", tmp_path / "offset"
+    _access(log, *[(f"h{i}.preview.localhost", "2026-10-30T10:00:00Z") for i in range(20)])
+    assert len(automation.read_new_visits(log, state)) == 20
+    assert not automation.trim_access_log(log, max_bytes=log.stat().st_size)
+    assert automation.trim_access_log(log, max_bytes=100) and log.stat().st_size == 0
+    _access(log, ("after.preview.localhost", "2026-10-30T11:00:00Z"))  # Traefik keeps appending
+    assert list(automation.read_new_visits(log, state)) == ["after.preview.localhost"]
+
+
+def test_docker_disk_summary_new_and_old_api():
+    new = {"ImageUsage": {"TotalSize": 8_086_361_405, "Reclaimable": 3_387_951_928},
+           "BuildCacheUsage": {"TotalSize": 1_612_978_992}, "VolumeUsage": {"TotalSize": 288_365_032},
+           "ContainerUsage": {"TotalSize": 3_248_128}}
+    assert automation.docker_ops.disk_summary(new) == {
+        "images_gb": 8.1, "images_unused_gb": 3.4, "build_cache_gb": 1.6, "volumes_gb": 0.3, "containers_gb": 0.0}
+    old = {"LayersSize": 4e9, "Images": [{"Size": 3e9, "SharedSize": 1e8, "Containers": 0},
+                                         {"Size": 1e9, "SharedSize": -1, "Containers": 2}],
+           "BuildCache": [{"Size": 5e8}, {"Size": 5e8}], "Volumes": [{"UsageData": {"Size": -1}}],
+           "Containers": [{"SizeRw": 2e8}]}
+    assert automation.docker_ops.disk_summary(old) == {
+        "images_gb": 4.0, "images_unused_gb": 2.9, "build_cache_gb": 1.0, "volumes_gb": 0.0, "containers_gb": 0.2}

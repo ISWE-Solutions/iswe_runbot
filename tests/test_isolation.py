@@ -229,6 +229,15 @@ def test_previews_run_on_the_preview_network(monkeypatch):
     assert created["network"] == get_settings().preview_network != get_settings().docker_network
     assert created["labels"]["traefik.docker.network"] == get_settings().preview_network
     assert created["healthcheck"]["start_period"] == 200 * 1_000_000_000 and created["started"]
+    assert created["log_config"]["Config"] == {"max-size": "10m", "max-file": "3"}
+
+
+def test_removing_a_container_drops_its_anonymous_volumes(monkeypatch):
+    calls = []
+    ctr = SimpleNamespace(remove=lambda **kw: calls.append(kw))
+    monkeypatch.setattr(docker_ops, "get_container", lambda name: ctr)
+    docker_ops.remove_container("pv-9")
+    assert calls == [{"force": True, "v": True}]
 
 
 def test_missing_preview_network_stops_the_worker(monkeypatch):

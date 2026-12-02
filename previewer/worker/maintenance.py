@@ -8,8 +8,10 @@ Rules (SPEC "Sleep, cleanup and resource limits"):
   nobody visited it in that time, its builds go;
 - only the latest successful build per branch is kept; failed builds (except each branch's most
   recent one) and replaced builds go after failed_log_retention_days;
+- finished jobs older than 30 days are deleted;
 - Enterprise checkouts and leftover build folders nobody uses are deleted; only images this
-  system built are pruned; the app database is dumped nightly.
+  system built (preview images, and old untagged copies of its own app image) are pruned; the
+  app database is dumped nightly.
 """
 import gzip
 import logging
@@ -18,7 +20,7 @@ import shutil
 from datetime import timedelta
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 
 from .. import appsettings, jobs
 from ..config import get_settings
@@ -150,6 +152,20 @@ def cleanup_builds() -> str:
     return f"cleaned leftovers of {purged} replaced build(s), dropped {dropped} old build record(s)"
 
 
+JOB_HISTORY = timedelta(days=30)
+
+
+def cleanup_jobs() -> str:
+    """Finished jobs older than JOB_HISTORY. The poll alone adds one sync job per project every
+    few minutes (hundreds a day), and nothing else ever deletes them."""
+    cutoff = utcnow() - JOB_HISTORY
+    with session_scope() as s:
+        n = s.execute(delete(Job).where(
+            Job.status.in_(("done", "failed", "cancelled")),
+            func.coalesce(Job.finished_at, Job.created_at) < cutoff)).rowcount
+    return f"deleted {n} finished job(s) older than {JOB_HISTORY.days} days"
+
+
 # --- pruning --------------------------------------------------------------------
 
 _CHECKOUT = re.compile(r"^(enterprise-.+)-([0-9a-f]{12})(\.tmp)?$")
@@ -194,7 +210,7 @@ def prune_enterprise(dry_run: bool = False) -> str:
     for p in orphan_logs:
         p.unlink(missing_ok=True)
     for x in orphan_ctrs:
-        x.remove(force=True)
+        x.remove(force=True, v=True)
     return f"deleted {len(names)} item(s), freed {freed / 1e6:.0f} MB" + (f": {', '.join(names)}" if names else "")
 
 
@@ -229,8 +245,9 @@ def prune_images() -> str:
             continue
         freed += size
         removed.append(",".join(tags) or img.short_id)
-    res = dc.images.prune(filters={"dangling": True, "label": f"{docker_ops.IMAGE_LABEL}=1"})
-    freed += (res or {}).get("SpaceReclaimed") or 0
+    for label in (docker_ops.IMAGE_LABEL, docker_ops.APP_IMAGE_LABEL):
+        res = dc.images.prune(filters={"dangling": True, "label": f"{label}=1"})
+        freed += (res or {}).get("SpaceReclaimed") or 0
     return f"removed {len(removed)} image(s), reclaimed {freed / 1e6:.0f} MB"
 
 
@@ -278,6 +295,7 @@ TASKS: list[Task] = [
     Task("cleanup_deleted", lambda: timedelta(hours=1), cleanup_deleted),
     Task("cleanup_stale", lambda: timedelta(days=1), cleanup_stale),
     Task("cleanup_builds", lambda: timedelta(hours=1), cleanup_builds),
+    Task("cleanup_jobs", lambda: timedelta(days=1), cleanup_jobs),
     Task("prune_enterprise", lambda: timedelta(days=1), prune_enterprise),
     Task("prune_images", lambda: timedelta(days=max(1, _int("image_prune_days"))), prune_images),
     Task("backup", lambda: timedelta(days=1), backup),

@@ -106,6 +106,24 @@ ssh pve01 'sudo pct exec 100 -- certbot certificates --cert-name previewer-wildc
 
 The proxy's automatic renewal also tries this certificate, but gives up after 60 seconds so it never holds up the other sites. So the by-hand renewal is always needed. If it lapses, the dashboard keeps working but every preview shows a certificate error.
 
+## Keeping disk and memory in check
+
+Docker keeps everything until something removes it, so the Previewer and the server clean up after themselves:
+
+| What would grow | What keeps it in check |
+| --- | --- |
+| Old builds, logs, Enterprise checkouts, base databases | The scheduled tasks on **System > Scheduled tasks** |
+| Images the Previewer builds (Odoo with Python packages) | `prune_images`, every **Prune unused build images every (days)** |
+| The old copy of the Previewer's own image after each update, unused build cache | `update.sh` prunes untagged images and build cache unused for 7 days after a healthy update (never volumes, never images in use) |
+| Docker's own log of each container | At most 10 MB × 3 files per container (set on the containers and in `/etc/docker/daemon.json`) |
+| Traefik's access log | Emptied once it passes 50 MB, right after the visits are read |
+| Finished jobs | `cleanup_jobs` deletes them after 30 days |
+| The system journal | Capped at 500 MB (`/etc/systemd/journald.conf.d/size.conf`) |
+
+The VM also has a 2 GB swap file (`/swapfile`, used only under real memory pressure), so a memory spike slows the server down instead of killing a process. Docker runs with `live-restore`, so restarting Docker does not restart the containers.
+
+The **Disk** card on **System** shows how full the disk is, with a **Docker** line for images, build cache and volumes. New builds pause by themselves when free space drops below **Pause new builds below this much free disk (GB)**.
+
 ## Backups
 
 The worker backs up the Previewer's own database every day to `/srv/previewer/backups/previewer-YYYY-MM-DD.sql.gz`, and keeps them for the days set in **Keep app database backups for (days)** on **System > Settings** (14 by default). The **Scheduled tasks** tab shows whether the last `backup` run worked.

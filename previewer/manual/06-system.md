@@ -11,7 +11,7 @@ Four cards at the top give a quick view of the server.
 | Card | What it shows |
 | --- | --- |
 | **Worker** | **Running** with the age of its last heartbeat and whether Docker is reachable, or **Not responding**. The worker is the background process that builds, starts, stops and cleans up. If it is not responding, nothing gets built: see [Running the server](/manual?tab=server#when-something-breaks). |
-| **Disk (data folder)** | How full the disk holding the previews' data is, and how many GB are free. |
+| **Disk (data folder)** | How full the disk holding the previews' data is, and how many GB are free. Below it, a **Docker** line shows the GB used by images (and how much of that no container uses), build cache and volumes, refreshed every 10 minutes. |
 | **Server** | The CPU cores and memory Docker can use, and how much memory the previews use right now. |
 | **Previews** | How many previews are running of how many are allowed, and how many are sleeping, stopped, and how many failed builds are kept. |
 
@@ -49,8 +49,9 @@ The worker runs housekeeping on its own. Each task shows when it last ran and it
 | `cleanup_deleted` | Hourly | Removes branches deleted on GitHub after the grace period. |
 | `cleanup_stale` | Daily | Stops stale branches and later deletes their builds. Starred branches are never stale. |
 | `cleanup_builds` | Hourly | Removes leftovers of replaced builds and old failed builds with their logs. |
+| `cleanup_jobs` | Daily | Deletes finished jobs older than 30 days. Polling GitHub adds hundreds of small jobs a day, so without this the jobs list and the nightly backup keep growing. |
 | `prune_enterprise` | Daily | Removes unused Enterprise copies and leftover files. |
-| `prune_images` | Every **Prune unused build images every (days)** | Removes Docker images this system built that nothing uses. |
+| `prune_images` | Every **Prune unused build images every (days)** | Removes Docker images this system built that nothing uses, including the old untagged copies of the Previewer's own image that each update leaves behind. |
 | `prune_db_templates` | Every 6 hours | Removes base databases not used for a while. |
 | `backup` | Daily | Saves a backup of the Previewer's own database. |
 

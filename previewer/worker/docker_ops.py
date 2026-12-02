@@ -12,7 +12,7 @@ from pathlib import Path
 import docker
 import httpx
 from docker.errors import ImageNotFound, NotFound
-from docker.types import Mount
+from docker.types import LogConfig, Mount
 
 from ..config import get_settings
 from ..naming import container_name
@@ -22,11 +22,16 @@ ODOO_PORT = 8069
 ODOO_UID = 101  # `odoo` user in older official images; odoo_owner() asks the image itself
 # On images this system builds (previewer-odoo:*), so pruning never touches other stacks' images
 IMAGE_LABEL = "previewer.image"
+# On the app/worker image (Dockerfile LABEL): every rebuild leaves the previous one untagged
+APP_IMAGE_LABEL = "previewer.app"
 SRC, EXTRA, ENTERPRISE, CONF, DATA = "/mnt/src", "/mnt/extra", "/mnt/enterprise", "/etc/odoo/odoo.conf", "/var/lib/odoo"
 _SECOND = 1_000_000_000
 # Docker's own probe; filtered out of the runtime log so it does not drown real requests.
 HEALTH_PATH = "/web/health"
 TIMED_OUT = "health check timed out"
+# Docker's json log of a container never shrinks by itself; the build log under DATA_DIR is the
+# copy the dashboard shows, so Docker only keeps a short tail.
+LOG_CONFIG = LogConfig(type=LogConfig.types.JSON, config={"max-size": "10m", "max-file": "3"})
 
 
 log_ = logging.getLogger(__name__)
@@ -252,7 +257,7 @@ def run_init(*, image: str, build_id: int, args: list[str], mounts_: list[Mount]
     name = name or f"pv-{build_id}-init"
     remove_container(name)
     ctr = dc.containers.create(image, command=["odoo", *args], name=name, mounts=mounts_,
-                               network=c.preview_network, mem_limit=mem_limit,
+                               network=c.preview_network, mem_limit=mem_limit, log_config=LOG_CONFIG,
                                labels={"previewer.build_id": str(build_id), "previewer.role": "init"})
     try:
         ctr.start()
@@ -315,6 +320,7 @@ def run_preview(*, image: str, build_id: int, branch_id: int, host: str, db_name
         mem_limit=mem_limit,
         nano_cpus=int(cpus * _SECOND),
         restart_policy={"Name": "unless-stopped"},
+        log_config=LOG_CONFIG,
         labels=preview_labels(build_id, branch_id, host),
         healthcheck=healthcheck(health_timeout_s),
     )
@@ -403,9 +409,11 @@ def stop_container(name_or_id: str) -> None:
 
 
 def remove_container(name_or_id: str) -> None:
+    """With its anonymous volumes: odoo images declare VOLUME /mnt/extra-addons, so each removed
+    container would otherwise leave an unused volume behind. Bind mounts are never touched."""
     ctr = get_container(name_or_id)
     if ctr:
-        ctr.remove(force=True)
+        ctr.remove(force=True, v=True)
 
 
 def pull(image: str) -> None:
@@ -451,6 +459,35 @@ def running_previews() -> dict[int, object]:
         if bid.isdigit() and ctr.labels.get("previewer.role") != "init" and ctr.name == container_name(int(bid)):
             out[int(bid)] = ctr
     return out
+
+
+def _gb(n: int | None) -> float:
+    return round((n or 0) / 1e9, 1)
+
+
+def disk_summary(df: dict) -> dict[str, float]:
+    """GB used by images (and how much no container uses), build cache, volumes and containers'
+    writable layers, from GET /system/df: API 1.52+ (*Usage totals) or older (item lists)."""
+    gb = _gb
+    if "ImageUsage" in df:
+        u = {k: df.get(k) or {} for k in ("ImageUsage", "BuildCacheUsage", "VolumeUsage", "ContainerUsage")}
+        return {"images_gb": gb(u["ImageUsage"].get("TotalSize")),
+                "images_unused_gb": gb(u["ImageUsage"].get("Reclaimable")),
+                "build_cache_gb": gb(u["BuildCacheUsage"].get("TotalSize")),
+                "volumes_gb": gb(u["VolumeUsage"].get("TotalSize")),
+                "containers_gb": gb(u["ContainerUsage"].get("TotalSize"))}
+    images = df.get("Images") or []
+    return {"images_gb": gb(df.get("LayersSize")),
+            "images_unused_gb": gb(sum((i.get("Size") or 0) - max(0, i.get("SharedSize") or 0)
+                                       for i in images if not i.get("Containers"))),
+            "build_cache_gb": gb(sum(b.get("Size") or 0 for b in df.get("BuildCache") or [])),
+            "volumes_gb": gb(sum(max(0, (v.get("UsageData") or {}).get("Size") or 0)
+                                 for v in df.get("Volumes") or [])),
+            "containers_gb": gb(sum(c.get("SizeRw") or 0 for c in df.get("Containers") or []))}
+
+
+def disk_usage() -> dict[str, float]:
+    return disk_summary(client().df())
 
 
 def mounted_sources(containers) -> set[str]:

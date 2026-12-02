@@ -140,7 +140,7 @@ def test_prune_enterprise(s, data, monkeypatch):
     mounted = SimpleNamespace(attrs={"Mounts": [{"Source": f"/host_mnt{co}/{names[0]}"}]},
                               labels={"previewer.build_id": "1"}, name="pv-1")
     orphan = SimpleNamespace(attrs={"Mounts": []}, labels={"previewer.build_id": "77"}, name="pv-77",
-                             remove=lambda force: data.torn.append(("ctr", 77)))
+                             remove=lambda force, v: data.torn.append(("ctr", 77, v)))
     monkeypatch.setattr(maintenance.docker_ops, "preview_containers", lambda: [mounted, orphan])
     br = _branch(s)
     known = _build(s, br, "running")
@@ -155,7 +155,7 @@ def test_prune_enterprise(s, data, monkeypatch):
     assert (co / names[2]).exists()       # newest for 18.0
     assert (co / names[3]).exists()       # newest for 19.0
     assert (data.root / "builds" / str(known.id)).exists() and not (data.root / "builds" / "999999").exists()
-    assert ("ctr", 77) in data.torn
+    assert ("ctr", 77, True) in data.torn  # with its anonymous volumes
 
 
 def test_prune_images_only_ours(data, monkeypatch):
@@ -175,8 +175,22 @@ def test_prune_images_only_ours(data, monkeypatch):
     monkeypatch.setattr(maintenance.docker_ops, "client", lambda: client)
     msg = maintenance.prune_images()
     assert removed == ["sha:ours-unused", "sha:labelled"]
-    assert prune_filters == [{"dangling": True, "label": "previewer.image=1"}]
-    assert "removed 2 image(s), reclaimed 25 MB" == msg
+    assert prune_filters == [{"dangling": True, "label": "previewer.image=1"},
+                             {"dangling": True, "label": "previewer.app=1"}]
+    assert "removed 2 image(s), reclaimed 30 MB" == msg
+
+
+def test_cleanup_jobs_keeps_recent_and_unfinished(s):
+    old = utcnow() - timedelta(days=40)
+    s.add_all([Job(type="sync", status="done", created_at=old, finished_at=old),
+               Job(type="build", status="failed", created_at=old, finished_at=None),
+               Job(type="sync", status="done", created_at=old, finished_at=utcnow() - timedelta(days=2)),
+               Job(type="build", status="queued", created_at=old),
+               Job(type="build", status="running", created_at=old)])
+    s.commit()
+    assert maintenance.cleanup_jobs() == "deleted 2 finished job(s) older than 30 days"
+    s.expire_all()
+    assert sorted(j.status for j in s.query(Job)) == ["done", "queued", "running"]
 
 
 def test_backup_writes_gzip_and_keeps_n_days(s, data, monkeypatch):
@@ -228,4 +242,5 @@ def test_backup_failure_raises_and_leaves_nothing(data, monkeypatch):
 
 def test_tasks_registered():
     assert [t.name for t in maintenance.TASKS] == [
-        "cleanup_deleted", "cleanup_stale", "cleanup_builds", "prune_enterprise", "prune_images", "backup"]
+        "cleanup_deleted", "cleanup_stale", "cleanup_builds", "cleanup_jobs", "prune_enterprise", "prune_images",
+        "backup"]

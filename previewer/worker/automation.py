@@ -2,10 +2,12 @@
 disk guard, resource stats. See scheduler.Task."""
 import json
 import logging
+import os
 import shutil
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import select
 
@@ -21,6 +23,9 @@ log = logging.getLogger("previewer.automation")
 
 # Visits: on first start only the tail of an existing access log is read
 FIRST_READ_BYTES = 5 * 1024 * 1024
+# Nothing rotates Traefik's access log; once read past this size it is emptied in place
+# (Traefik appends with O_APPEND, so it keeps writing from the start).
+ACCESS_LOG_MAX_BYTES = 50 * 1024 * 1024
 VISIT_THROTTLE = timedelta(minutes=1)
 DISK_HOLD = timedelta(minutes=5)
 
@@ -112,10 +117,21 @@ def record_visits(newest: dict[str, datetime]) -> int:
     return updated
 
 
+def trim_access_log(log_path: Path, max_bytes: int = ACCESS_LOG_MAX_BYTES) -> bool:
+    """Empty the access log once it is over max_bytes. Call right after read_new_visits: only
+    lines written in between are lost, and the reader starts over (offset past the end)."""
+    if not log_path.exists() or log_path.stat().st_size <= max_bytes:
+        return False
+    os.truncate(log_path, 0)
+    return True
+
+
 def visits() -> str:
-    newest = read_new_visits(get_settings().logs_dir / "traefik" / "access.log",
-                             _cache_dir() / "access-offset")
-    return f"{len(newest)} host(s) visited, {record_visits(newest)} build(s) updated"
+    path = get_settings().logs_dir / "traefik" / "access.log"
+    newest = read_new_visits(path, _cache_dir() / "access-offset")
+    trimmed = trim_access_log(path)
+    return (f"{len(newest)} host(s) visited, {record_visits(newest)} build(s) updated"
+            + ("; access log emptied" if trimmed else ""))
 
 
 # --- sleep and the running limit ----------------------------------------------------------
@@ -139,11 +155,11 @@ def sleep_idle() -> str:
     return f"slept {len(idle)} idle, {len(limited)} over the limit"
 
 
-_host_cache: dict[str, tuple[float, int | None]] = {}
+_host_cache: dict[str, tuple[float, Any]] = {}
 HOST_CACHE_SECONDS = 600
 
 
-def _cached(key: str, fetch) -> int | None:
+def _cached(key: str, fetch) -> Any:
     hit = _host_cache.get(key)
     if hit and time.monotonic() - hit[0] < HOST_CACHE_SECONDS:
         return hit[1]
@@ -273,7 +289,8 @@ def collect_stats() -> dict:
     try:
         cl = docker_ops.client()
         info = cl.info()
-        out["docker"] = {"cpus": info.get("NCPU"), "mem_total_gb": round(info.get("MemTotal", 0) / 1e9, 1)}
+        out["docker"] = {"cpus": info.get("NCPU"), "mem_total_gb": round(info.get("MemTotal", 0) / 1e9, 1),
+                         "disk": _cached("docker_disk", docker_ops.disk_usage)}
         ctrs = cl.containers.list(filters={"label": "previewer.build_id", "status": "running"})
     except Exception:  # noqa: BLE001 — stats are best effort
         log.exception("docker stats unavailable")

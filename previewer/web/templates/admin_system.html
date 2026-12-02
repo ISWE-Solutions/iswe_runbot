@@ -33,6 +33,8 @@
     </div>
     <p class="mt-1 text-xs text-gray-500">{{ disk.get('free_gb', '—') }} GB free of {{ disk.get('total_gb', '—') }} GB</p>
     {% else %}<p class="mt-2 text-gray-400">—</p>{% endif %}
+    {% set dd = dock.get('disk') or {} %}
+    {% if dd %}<p class="text-xs text-gray-500">Docker: images {{ dd.get('images_gb') }} GB ({{ dd.get('images_unused_gb') }} GB in no container) · build cache {{ dd.get('build_cache_gb') }} GB · volumes {{ dd.get('volumes_gb') }} GB</p>{% endif %}
   </div>
   <div class="{{ card }}">
     <h2 class="text-xs font-bold uppercase tracking-wide text-gray-500">Server</h2>

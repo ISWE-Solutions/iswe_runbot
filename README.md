@@ -233,11 +233,12 @@ Shown with their last result on **System**; every value below is editable there.
 | Task | When | What |
 |---|---|---|
 | poll | every 5 min | Sync every project (fallback for the GitHub webhook) |
-| visits | 30 s | Read Traefik's access log; record each preview's last visit |
+| visits | 30 s | Read Traefik's access log; record each preview's last visit; empty the log once it passes 50 MB |
 | sleep_idle | 1 min | Stop previews idle for 3 h (database kept); keep at most 25 running, capped to what fits in Docker's memory |
 | disk_guard | 30 s | Hold new builds while less than 5 GB is free |
 | cleanup_deleted / _stale / _builds | hourly / daily | Remove deleted branches after 24 h; stop branches with no commits or visits for 30 days (starred ones never), delete them after 60; drop failed logs after 14 days |
-| prune_enterprise / prune_images / prune_db_templates | daily / weekly / 6 h | Remove unused Enterprise copies, this system's unused images, old ready-made databases |
+| cleanup_jobs | daily | Delete finished jobs older than 30 days (the poll alone adds hundreds a day) |
+| prune_enterprise / prune_images / prune_db_templates | daily / weekly / 6 h | Remove unused Enterprise copies, this system's unused images (and untagged old app images), old ready-made databases |
 | backup | daily | `pg_dump` of the app database to `DATA_DIR/backups/`, kept 14 days |
 
 - **Webhook:** each project's Settings tab shows its own payload URL (`/api/webhooks/github/<id>`)
