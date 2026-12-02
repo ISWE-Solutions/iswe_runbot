@@ -104,7 +104,7 @@ def test_diagrams_have_titles():
 
 def test_wiki_copies_match_the_manual():
     pages = manual.wiki_pages()
-    assert set(pages) == {"User-Manual.md", "Getting-Started.md", "Training-Manual.md"}
+    assert set(pages) == {"User-Manual.md", "Getting-Started.md", "Training-Manual.md", "Home.md", "_Sidebar.md"}
     for name, text in pages.items():
         path = manual.WIKI_DIR / name
         assert path.exists() and path.read_text(encoding="utf-8") == text, \

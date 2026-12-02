@@ -150,7 +150,8 @@ Dashboard: http://preview.localhost (browsers and curl resolve `*.localhost` to 
   library) with an optional `<!-- for: tester, developer, admin, server -->` line; links `[t](#id)` /
   `[t](manual:<book>#id)`; ```mermaid blocks start with `%% title: …`. `tests/test_web_manual.py` checks every
   screen, System tab, setting and alert channel is documented, links and ids resolve, and `wiki/*.md` match: after
-  editing the manual run `docker compose exec app python -m previewer.cli manual-wiki`. The Help link on each page
+  editing the manual run `docker compose exec app python -m previewer.cli manual-wiki`, and
+  `scripts/publish-wiki.sh` after pushing to update the GitHub wiki. The Help link on each page
   comes from `covers` (`manual.help_for`). New screen, field or behaviour = update the manual in the same change.
 - Build status values: queued, building, running, sleeping, failed, stopped, removed.
 - Python 3.12, SQLAlchemy 2.0 style (`select()`), type hints, small modules, no comments
