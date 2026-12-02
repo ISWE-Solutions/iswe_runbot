@@ -21,6 +21,9 @@ services:
       - --providers.docker.exposedbydefault=false
       - --providers.docker.network=previewer_net
       - --entrypoints.web.address=:80
+      # A front proxy that terminates HTTPS (PUBLIC_HTTPS=true) must be trusted, or Traefik
+      # replaces its X-Forwarded-Proto: https with http and Odoo previews build http:// links
+      - --entrypoints.web.forwardedHeaders.trustedIPs=${TRUSTED_PROXY_IPS:-127.0.0.1/32}
       - --accesslog=true
       - --accesslog.format=json
       - --accesslog.filepath=/logs/access.log

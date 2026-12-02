@@ -126,6 +126,11 @@ docker compose exec -T postgres pg_dump -U previewer previewer | gzip > previewe
 **HTTPS terminated by a proxy in front:** keep `TLS_ENABLED=false` (Traefik serves plain HTTP)
 and set `PUBLIC_HTTPS=true`. Previewer then builds `https://` links and OAuth redirect URIs,
 and marks its cookies Secure.
+Also set `TRUSTED_PROXY_IPS` to the proxy's address (e.g. `192.168.11.101/32`) so Traefik passes
+its `X-Forwarded-Proto: https` on to the previews; otherwise Odoo builds `http://` links.
+
+The proxy needs a site for `previewer.<domain>` and one for `*.previewer.<domain>` (wildcard DNS
+record and wildcard certificate), both forwarding to this server's port 80 with `Host` kept.
 
 **Updating:** on the server, run
 
