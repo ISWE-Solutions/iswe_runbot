@@ -164,7 +164,9 @@ def ensure_image(base_image: str, version: str, requirements: str, log: BuildLog
     if not requirements.strip():
         return base_image
     content = requirements.encode()
-    tag = f"previewer-odoo:{version}-{hashlib.sha256(base_image.encode() + content).hexdigest()[:12]}"
+    resolver = (Path(__file__).parent / "requirements_filter.py").read_bytes()
+    digest = hashlib.sha256(base_image.encode() + content + resolver).hexdigest()[:12]
+    tag = f"previewer-odoo:{version}-{digest}"
     try:
         dc.images.get(tag)
         log.step(f"Reusing image {tag}")
@@ -172,14 +174,20 @@ def ensure_image(base_image: str, version: str, requirements: str, log: BuildLog
     except ImageNotFound:
         pass
     log.step(f"Building image {tag} with the Python packages (once; later builds reuse it)")
+    # requirements_filter.py drops what the image already has (manifests may use import names
+    # such as PIL) and renames import names pip does not know; pip installs only the rest.
     dockerfile = (
-        f"FROM {base_image}\nUSER root\nCOPY requirements.txt /tmp/requirements.txt\n"
-        "RUN pip3 install --no-cache-dir --break-system-packages -r /tmp/requirements.txt"
-        " || pip3 install --no-cache-dir -r /tmp/requirements.txt\nUSER odoo\n"
+        f"FROM {base_image}\nUSER root\nCOPY requirements.txt requirements_filter.py /tmp/\n"
+        "RUN python3 /tmp/requirements_filter.py /tmp/requirements.txt > /tmp/install.txt"
+        " && echo 'pip installs:' $(cat /tmp/install.txt)"
+        " && if grep -q . /tmp/install.txt; then"
+        " F=$(pip3 install --help | grep -q break-system-packages && echo --break-system-packages);"
+        " pip3 install --no-cache-dir $F -r /tmp/install.txt; fi\nUSER odoo\n"
     ).encode()
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as tar:
-        for name, data in (("Dockerfile", dockerfile), ("requirements.txt", content)):
+        for name, data in (("Dockerfile", dockerfile), ("requirements.txt", content),
+                           ("requirements_filter.py", resolver)):
             info = tarfile.TarInfo(name)
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))

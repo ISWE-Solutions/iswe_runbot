@@ -379,7 +379,10 @@ def _prepare(spec: BuildSpec, blog: BuildLog):
         repo_dirs, repo_dirs + ([enterprise_dir] if enterprise_dir else []), spec.install)
     if origins:
         blog.step("Python packages to install: " + ", ".join(origins))
-    image = docker_ops.ensure_image(spec.base_image, spec.version, requirements, blog)
+    try:
+        image = docker_ops.ensure_image(spec.base_image, spec.version, requirements, blog)
+    except RuntimeError as e:  # pip could not install a package: a build problem, not a crash
+        raise BuildFailed(str(e)) from None
     with session_scope() as s:
         s.get(Build, spec.build_id).image = image
     spec.base_image = image

@@ -357,3 +357,23 @@ def test_ensure_image_keeps_plain_odoo_without_packages(monkeypatch):
 
     monkeypatch.setattr(docker_ops, "client", lambda: type("C", (), {"images": Images()})())
     assert docker_ops.ensure_image("odoo:19", "19.0", "", logs.BuildLog.__new__(logs.BuildLog)) == "odoo:19"
+
+
+def test_requirements_filter_skips_what_odoo_has_and_renames_import_names():
+    from previewer.worker import requirements_filter as rf
+    image_has = {"requests", "cryptography", "xlsxwriter", "PIL", "openpyxl", "numpy"}
+    lines, notes = rf.to_install(
+        ["requests", "cryptography", "xlsxwriter", "httpx", "numpy", "PIL", "openpyxl", "yaml",
+         "numpy==2.1.0", "dateutil>=2.8", "httpx"], have=lambda name: name in image_has)
+    assert lines == ["httpx", "PyYAML", "numpy==2.1.0", "python-dateutil>=2.8"]
+    assert "PIL: already in the Odoo image" in notes and "yaml: installed as PyYAML" in notes
+
+
+def test_requirements_filter_runs_as_a_script(tmp_path):
+    import sys
+    from previewer.worker import requirements_filter as rf
+    req = tmp_path / "requirements.txt"
+    req.write_text("json\nsurely-not-installed-pkg\n")  # json is in every Python
+    out = subprocess.run([sys.executable, rf.__file__, str(req)], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "surely-not-installed-pkg" and "json: already in the Odoo image" in out.stderr
+
