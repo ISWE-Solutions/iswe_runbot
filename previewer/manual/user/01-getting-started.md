@@ -1,5 +1,5 @@
 ---
-title: Getting started
+title: The basics
 covers: /login, /, /manual
 ---
 This chapter explains what the Previewer is, how to sign in, how to read the Board and how to get your first branch running as a preview. Start here if you are new.
@@ -28,7 +28,7 @@ Open `https://previewer.iswe.co.zm`. The sign-in page offers three ways in, from
 
 The first time you sign in with Microsoft or GitHub, the Previewer creates your account automatically, matched by email address. If you already have an account with the same email, you get that account.
 
-A greyed-out Microsoft or GitHub button with the tooltip "Not set up yet" means an admin has not configured that sign-in method. A line under the buttons such as "Microsoft and GitHub sign-in are not set up yet." says which. Use email and password instead, or ask an admin to set it up on **System > Sign-in** (see [System](/manual?tab=system#sign-in-sign-in-with-microsoft-and-github)).
+A greyed-out Microsoft or GitHub button with the tooltip "Not set up yet" means an admin has not configured that sign-in method. A line under the buttons such as "Microsoft and GitHub sign-in are not set up yet." says which. Use email and password instead, or ask an admin to set it up on **System > Sign-in** (see [System](#sign-in-sign-in-with-microsoft-and-github)).
 
 Messages you may see:
 
@@ -47,14 +47,14 @@ The sidebar on the left is on every page:
 | Section | Link | What it opens |
 | --- | --- | --- |
 | Workspace | **Board** | All previews at a glance (this chapter). |
-| Workspace | **Projects** | Your repositories and their branches. See [Projects and branches](/manual?tab=projects). |
+| Workspace | **Projects** | Your repositories and their branches. See [Projects and branches](#part-projects). |
 | Workspace | **Combined previews** | The Board, showing only combined and plain Odoo previews. |
-| Workspace | **New combined preview** | Several repositories' branches in one Odoo. See [Combined previews and Try Odoo](/manual?tab=combined-and-try). |
+| Workspace | **New combined preview** | Several repositories' branches in one Odoo. See [Combined previews and Try Odoo](#part-combined-and-try). |
 | Workspace | **Try Odoo** | A clean Odoo with no custom code. |
-| Administration | **Git credentials** | The GitHub accounts used to pull code. See [Administration](/manual?tab=administration). |
+| Administration | **Git credentials** | The GitHub accounts used to pull code. See [Administration](#part-administration). |
 | Administration | **Odoo versions** | Which Odoo versions you can build on. |
 | Administration | **Users** | Who can sign in. |
-| Administration | **System** | Server health, the build queue, settings, alerts, sign-in and mail. See [System](/manual?tab=system). |
+| Administration | **System** | Server health, the build queue, settings, alerts, sign-in and mail. See [System](#part-system). |
 | Help | **Manual** | This manual. |
 | Session | **Sign out** | Ends your session. |
 
@@ -98,7 +98,7 @@ The small icon buttons on a row:
 | Down arrow into a tray | Pull latest & rebuild | Asks GitHub for the newest commit of the branch, records it, then builds it. |
 | Power | Wake | Starts a sleeping or stopped preview again. |
 
-**Rebuild** does not fetch anything from GitHub. If a push has not reached the Previewer yet (no webhook, or the next poll has not run), Rebuild builds the old commit again. Use **Pull latest & rebuild** when you want to be sure you get the newest commit. More in [Branches and builds](/manual?tab=branches-and-builds#rebuild-vs-pull-latest-rebuild).
+**Rebuild** does not fetch anything from GitHub. If a push has not reached the Previewer yet (no webhook, or the next poll has not run), Rebuild builds the old commit again. Use **Pull latest & rebuild** when you want to be sure you get the newest commit. More in [Branches and builds](#rebuild-vs-pull-latest-rebuild).
 
 ### Build cards
 
@@ -143,9 +143,9 @@ If the preview is running, the link takes you straight to it. If it is not runni
 
 ## Your first preview in 5 steps
 
-1. **Add a Git credential.** Open **Git credentials**, press **Add credential**, give it a name, your GitHub username and a read-only token, and **Save**. Press **Test** to check it. The first credential becomes the default. Skip this step if a working default credential is already listed. See [Administration](/manual?tab=administration).
+1. **Add a Git credential.** Open **Git credentials**, press **Add credential**, give it a name, your GitHub username and a read-only token, and **Save**. Press **Test** to check it. The first credential becomes the default. Skip this step if a working default credential is already listed. See [Administration](#part-administration).
 2. **Add the project.** Open **Projects** and press **Add project**. Enter a name and the **GitHub repository URL**, press **Test connection**, pick the **Default Odoo version** and **Edition**, and press **Save and continue**. The Previewer starts listing the branches.
-3. **Add dependencies (if any).** You land on the **Dependencies** tab. If your modules need modules from other repositories, press **Add dependency** for each one. See [Projects and branches](/manual?tab=projects#dependencies).
+3. **Add dependencies (if any).** You land on the **Dependencies** tab. If your modules need modules from other repositories, press **Add dependency** for each one. See [Projects and branches](#dependencies).
 4. **Pick branches.** Open the **Branches** tab and switch to **All**. Tick the branches you want and press **Build selected**, or click a branch's **Not selected** switch. The Previewer checks the dependencies on GitHub, then queues the build.
 5. **Wait and open it.** Watch the Board or the build's live log. A first build of a version takes a few minutes. When the card turns green (running), press the open icon and log in to Odoo with **admin** / **admin**.
 
@@ -153,6 +153,18 @@ From then on, new commits on that branch rebuild the preview automatically.
 
 ## Using this manual
 
-The manual has one tab per chapter across the top. Each chapter has an **On this page** list of its sections. Use **Search the manual** to find a word in every chapter: the results link straight to the section.
+Open **Manual** in the sidebar (under **Help**). The Manuals page is a small library of three books, one tab each:
 
-Most pages of the Previewer have a **Help for this page** link at the top. It opens the chapter (and, on the System page, the section) that explains that page.
+| Book | What it is for |
+| --- | --- |
+| **User manual** (this book) | How every screen works, one section per screen or task. Look things up here. |
+| **Getting started** | Your first day, as a short checklist for what you do: testing, developing, setting up projects, administering, or running the server. |
+| **Training manual** | A course: modules with exercises and the result you should see, a final exercise, a trainer's guide and a quick reference. |
+
+Each book has a **Contents** list on the left; the User manual groups its sections by area. A small label under each section's title says who it is mainly for (**Testers**, **Developers**, **Administrators**, **Server admins** or **Everyone**). Nothing is hidden: everyone can read everything, because the Previewer has no roles.
+
+**Search all the manuals** looks through all three books at once. The results show each matching section in full, with the words you searched for marked and an **Open in** link to read it in its book.
+
+Most pages of the Previewer have a **Help for this page** link at the top. It opens the part of the User manual that explains that page (on the System page, the section for the tab you are on).
+
+The same books are published as wiki pages (`wiki/User-Manual.md`, `wiki/Getting-Started.md`, `wiki/Training-Manual.md` in the repository), generated from the manual so the two never drift apart.

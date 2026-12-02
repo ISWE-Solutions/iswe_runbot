@@ -10,7 +10,7 @@ Four cards at the top give a quick view of the server.
 
 | Card | What it shows |
 | --- | --- |
-| **Worker** | **Running** with the age of its last heartbeat and whether Docker is reachable, or **Not responding**. The worker is the background process that builds, starts, stops and cleans up. If it is not responding, nothing gets built: see [Running the server](/manual?tab=server#when-something-breaks). |
+| **Worker** | **Running** with the age of its last heartbeat and whether Docker is reachable, or **Not responding**. The worker is the background process that builds, starts, stops and cleans up. If it is not responding, nothing gets built: see [Running the server](#when-something-breaks). |
 | **Disk (data folder)** | How full the disk holding the previews' data is, and how many GB are free. Below it, a **Docker** line shows the GB used by images (and how much of that no container uses), build cache and volumes, refreshed every 10 minutes. |
 | **Server** | The CPU cores and memory Docker can use, and how much memory the previews use right now. |
 | **Previews** | How many previews are running of how many are allowed, and how many are sleeping, stopped, and how many failed builds are kept. |

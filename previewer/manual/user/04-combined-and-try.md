@@ -54,7 +54,7 @@ The page has these tabs: **Preview**, **Builds**, **Install plan**, **Parts**, *
 - **Parts**: each part's module, repository, branch, and the commit it was **Built at**. "not built" means the part was added after the last build.
 - **Actions**: **Rebuild**, **Pull latest & rebuild**, **Stop**, **Pause auto-rebuild** or **Resume auto-rebuild**, **Wake** and **Check** (checks every part's branch without changing anything).
 
-The **Builds** and **Install plan** tabs work like a branch's (see [Branches and builds](/manual?tab=branches-and-builds#the-branch-page)). The **Modules** tab works like a project's: module sets and the available modules of all parts (see [Projects and branches](/manual?tab=projects#modules-to-install)).
+The **Builds** and **Install plan** tabs work like a branch's (see [Branches and builds](#the-branch-page)). The **Modules** tab works like a project's: module sets and the available modules of all parts (see [Projects and branches](#modules-to-install)).
 
 ### Parts and pinned branches
 

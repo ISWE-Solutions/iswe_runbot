@@ -148,12 +148,30 @@ html.is-busy body { cursor: progress; }
 }
 .help-link:hover { color: var(--iswe-navy); text-decoration: underline; }
 
-/* Manual chapters (rendered Markdown) */
-.manual-body { line-height: 1.65; }
-.manual-body .manual-title { font-size: 1.5rem; font-weight: 800; color: var(--iswe-navy); margin-bottom: .75rem; }
-.manual-body h2 { font-size: 1.15rem; font-weight: 700; color: var(--iswe-navy); margin: 2rem 0 .6rem;
-  padding-top: 1rem; border-top: 1px solid var(--border-soft); scroll-margin-top: 1rem; }
-.manual-body h3 { font-size: 1rem; font-weight: 700; margin: 1.4rem 0 .4rem; scroll-margin-top: 1rem; }
+/* Manuals (templates/manual.html, static/manual.js) */
+.manual-search { position: relative; margin-bottom: 1.5rem; }
+.manual-search i { position: absolute; left: .8rem; top: 50%; transform: translateY(-50%); color: #9ca3af; font-size: .85rem; pointer-events: none; }
+.manual-search input { display: block; width: 100%; border: 1px solid #d1d5db; border-radius: 6px; padding: .5rem .75rem .5rem 2.2rem; font-size: .875rem; background: #fff; }
+.manual-search input:focus { outline: 2px solid rgba(79, 70, 229, .25); border-color: #4f46e5; }
+.manual-layout { display: grid; gap: 1.5rem; }
+@media (min-width: 1024px) { .manual-layout { grid-template-columns: 15rem minmax(0, 1fr); } }
+.manual-contents { font-size: .875rem; }
+@media (min-width: 1024px) {
+  .manual-contents { position: sticky; top: 1rem; align-self: start; max-height: calc(100vh - 2rem); overflow-y: auto; }
+}
+.manual-contents a { display: block; border-radius: 6px; padding: .2rem .5rem; color: #4b5563; text-decoration: none; }
+.manual-contents a:hover { background: #fff; color: var(--ink); }
+.manual-card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 1.25rem 1.5rem; scroll-margin-top: 1rem; }
+.manual-card-title { font-size: 1.125rem; font-weight: 700; color: var(--iswe-navy); }
+.manual-part { scroll-margin-top: 1rem; padding-top: .5rem; }
+.manual-part-title { font-size: 1.35rem; font-weight: 800; color: var(--iswe-navy); border-bottom: 3px solid var(--border-soft); padding-bottom: .35rem; margin-bottom: .5rem; }
+.manual-badge { border-radius: 4px; padding: .05rem .4rem; font-size: 11px; background: #f1f5f9; color: #475569; }
+.manual-badge-book { background: #eef2ff; color: #3730a3; font-weight: 600; }
+.manual-diagram { margin: .9rem 0; overflow-x: auto; }
+.manual-diagram pre.mermaid { background: transparent; color: var(--muted); border: 1px dashed var(--border); text-align: left; font-size: .8rem; }
+.manual-diagram pre.mermaid[data-processed] { color: var(--ink); border: 0; text-align: center; }
+.manual-body { line-height: 1.65; margin-top: .6rem; }
+.manual-body h3 { font-size: 1rem; font-weight: 700; margin: 1.2rem 0 .4rem; color: var(--ink); }
 .manual-body p, .manual-body ul, .manual-body ol, .manual-body table, .manual-body pre { margin: .6rem 0; }
 .manual-body ul { list-style: disc; padding-left: 1.4rem; }
 .manual-body ol { list-style: decimal; padding-left: 1.4rem; }

@@ -59,6 +59,7 @@ def main(argv=None) -> int:
     u.add_argument("--email", required=True)
     u.add_argument("--name", default="")
     u.add_argument("--password", help="Prompted when omitted")
+    sub.add_parser("manual-wiki", help="Write the manuals' wiki copies to wiki/ (after editing previewer/manual)")
     args = p.parse_args(argv)
 
     if args.cmd == "seed":
@@ -70,6 +71,10 @@ def main(argv=None) -> int:
             print("Password must be at least 8 characters", file=sys.stderr)
             return 1
         create_user(args.email, args.name, password)
+    elif args.cmd == "manual-wiki":
+        from .web import manual
+        for path in manual.write_wiki():
+            print(f"wrote {path}")
     return 0
 
 

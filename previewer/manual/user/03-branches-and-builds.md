@@ -164,7 +164,7 @@ When a new build succeeds, it takes over the branch's address and the previous b
 
 ### Why previews sleep
 
-Each running preview holds memory on the server, and only a limited number can run at once (see [System](/manual?tab=system#status-cards)). So previews nobody has visited for a few hours (3 by default) are put to sleep. When too many previews want to run, the one idle the longest goes to sleep first.
+Each running preview holds memory on the server, and only a limited number can run at once (see [System](#status-cards)). So previews nobody has visited for a few hours (3 by default) are put to sleep. When too many previews want to run, the one idle the longest goes to sleep first.
 
 ### Waking a preview
 

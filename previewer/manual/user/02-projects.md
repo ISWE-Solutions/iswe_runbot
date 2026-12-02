@@ -9,7 +9,7 @@ A project is one GitHub repository of custom Odoo modules. This chapter covers a
 **Projects** in the sidebar lists everything you can preview, in three tabs:
 
 - **Projects**: repositories you added. Each card shows the default Odoo version ("EE" for Enterprise), the repository URL and how many branches are running, building, queued, sleeping, failed, stopped or not built.
-- **Combined previews**: several repositories in one Odoo. See [Combined previews and Try Odoo](/manual?tab=combined-and-try).
+- **Combined previews**: several repositories in one Odoo. See [Combined previews and Try Odoo](#part-combined-and-try).
 - **Plain Odoo**: clean Odoo previews made with **Try Odoo**.
 
 Use **Search name or repo** to filter. The buttons **Try Odoo**, **New combined preview** and **Add project** start something new. Click a card to open the project.
@@ -18,7 +18,7 @@ Use **Search name or repo** to filter. The buttons **Try Odoo**, **New combined 
 
 Press **Add project**. This is step 1 of 3: the repository. Next you add any dependency repositories, then choose which branches to build.
 
-Before you start, make sure a Git credential that can read the repository exists (see [Administration](/manual?tab=administration#git-credentials)).
+Before you start, make sure a Git credential that can read the repository exists (see [Administration](#git-credentials)).
 
 | Field | What to enter |
 | --- | --- |
@@ -82,7 +82,7 @@ The buttons in **Actions**:
 - **Pull latest & rebuild**: fetches the newest commit from GitHub with the project's Git credential, then builds it.
 - **Stop**: stops the running preview.
 - **Wake**: starts a sleeping or stopped preview again.
-- **Settings**: the branch's own settings. See [Branches and builds](/manual?tab=branches-and-builds).
+- **Settings**: the branch's own settings. See [Branches and builds](#part-branches-and-builds).
 
 The table refreshes itself every few seconds while builds are running, except while you have boxes ticked.
 

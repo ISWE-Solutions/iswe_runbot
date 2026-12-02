@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import RedirectResponse
 
 from ...models import User
 from .. import manual
@@ -8,11 +9,14 @@ router = APIRouter()
 
 
 @router.get("/manual")
-def manual_page(request: Request, tab: str = "", q: str = "", user: User = Depends(current_user)):
-    chapters = manual.chapters()
-    current = manual.chapter(tab) or (chapters[0] if chapters else None)
+def manual_page(request: Request, book: str = "", q: str = "", tab: str = "", user: User = Depends(current_user)):
+    if tab and not book and not q:  # links from the first version of the manual (?tab=<chapter>)
+        return RedirectResponse(f"/manual?book=user#part-{tab}", status_code=301)
+    books = manual.books()
+    current = manual.book(book) or (books[0] if books else None)
+    query = q.strip()
     return render(request, "manual.html", {
-        "chapters": chapters, "chapter": current, "q": q.strip(),
-        "tab_items": [(c.slug, c.title) for c in chapters],
-        "results": manual.search(q) if q.strip() else None,
+        "books": books, "book": current, "q": query,
+        "book_items": [(b.id, b.title) for b in books],
+        "results": manual.search(query) if query else None,
     })

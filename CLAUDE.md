@@ -25,7 +25,7 @@ previewer/
   mailer.py        outgoing email over SMTP (System > Mail): config(), ready(), send() -> MailError
   alerts.py        build alerts (System > Alerts): Slack, Teams, Discord, Google Chat, JSON webhook, email
   cli.py           python -m previewer.cli seed | create-user
-  manual/          in-app manual chapters NN-slug.md (front matter: title, covers), shown at /manual
+  manual/          the Manuals library at /manual: user/NN-slug.md (User manual), getting-started.md, training.md
   web/             FastAPI app (main.py), routes, Jinja + HTMX templates, Tailwind
   worker/          python -m previewer.worker: job loop, build pipeline, Docker ops
 migrations/        Alembic (runs on app start via scripts/start-app.sh)
@@ -144,11 +144,14 @@ Dashboard: http://preview.localhost (browsers and curl resolve `*.localhost` to 
 - Email: System > Mail stores `smtp_*` settings (`smtp_password_enc` Fernet-encrypted; validation in
   `system_view.save_mail`). Alerts call `mailer.send(s, to, subject, body)`; it raises `MailError` with a
   screen-ready message and never logs or renders the password.
-- Manual: every screen (GET page route) is documented in a `previewer/manual/NN-slug.md` chapter whose
-  `covers:` lists its route path (System tabs as `/admin/system?tab=x`); every Settings label and alert
-  channel is named in the System chapter. `tests/test_web_manual.py` enforces this, and the Help link on
-  each page comes from the same list (`web/manual.help_for`). New screen, field or behaviour = update the
-  manual in the same change.
+- Manuals (`web/manual.py`, like the Helpdesk's): three books. User manual = `manual/user/NN-slug.md` parts
+  (front matter `title`, `covers:` route paths, System tabs as `/admin/system?tab=x`); Getting started and Training
+  manual = `manual/getting-started.md`, `manual/training.md`. Sections are `## Title {#id}` (ids unique across the
+  library) with an optional `<!-- for: tester, developer, admin, server -->` line; links `[t](#id)` /
+  `[t](manual:<book>#id)`; ```mermaid blocks start with `%% title: …`. `tests/test_web_manual.py` checks every
+  screen, System tab, setting and alert channel is documented, links and ids resolve, and `wiki/*.md` match: after
+  editing the manual run `docker compose exec app python -m previewer.cli manual-wiki`. The Help link on each page
+  comes from `covers` (`manual.help_for`). New screen, field or behaviour = update the manual in the same change.
 - Build status values: queued, building, running, sleeping, failed, stopped, removed.
 - Python 3.12, SQLAlchemy 2.0 style (`select()`), type hints, small modules, no comments
   that restate the code.

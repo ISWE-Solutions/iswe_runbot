@@ -8,6 +8,7 @@ services:
       - ./previewer:/app/previewer
       - ./migrations:/app/migrations
       - ./tests:/app/tests
+      - ./wiki:/app/wiki   # manual-wiki writes the manuals' wiki copies here
       - ./pytest.ini:/app/pytest.ini
       - ./alembic.ini:/app/alembic.ini
       - type: bind

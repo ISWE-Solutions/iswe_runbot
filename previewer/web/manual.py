@@ -1,121 +1,264 @@
-"""The in-app manual: Markdown chapters in previewer/manual/NN-slug.md, shown at /manual.
+"""The Manuals page (/manual): a small library of books, like the ISWE Helpdesk's.
 
-Each chapter starts with a front-matter block (`title:`, `covers:` = the route paths it
-documents, e.g. `/projects/{pid}` or `/admin/system?tab=mail`). The coverage test checks that
-every page route is covered; the Help link on each page uses the same list."""
+- User manual: previewer/manual/user/NN-slug.md, one part (chapter) per area, one section per
+  screen or task. A part's front matter lists the routes it `covers:` (the coverage test checks
+  every screen is documented; the Help link on each page uses the same list).
+- Getting started (previewer/manual/getting-started.md): a first-day path for each kind of user.
+- Training manual (previewer/manual/training.md): modules with exercises, a capstone and a
+  trainer's guide.
+
+A section is a `## Title {#id}` block; the optional next line `<!-- for: tester, developer -->`
+labels who it is for. Ids are unique across the library. Links: `[t](#id)` in the same book,
+`[t](manual:<book>#id)` to another; a part is `#part-<slug>`. A ```mermaid block whose first line
+is `%% title: …` is drawn as a diagram. Books with `wiki:` are also published as wiki pages
+(`python -m previewer.cli manual-wiki` writes wiki/; test_web_manual checks they match)."""
+import html
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
 import markdown
-from markupsafe import Markup, escape
+from markdown.extensions.toc import slugify
+from markupsafe import Markup
 
 MANUAL_DIR = Path(__file__).resolve().parent.parent / "manual"
+WIKI_DIR = MANUAL_DIR.parent.parent / "wiki"
+BOOK_ORDER = ("user", "getting-started", "training")
+USER_BOOK = {"title": "User manual", "wiki": "User-Manual.md",
+             "description": "How every screen of the Previewer works, one section at a time."}
+AUDIENCES = {"everyone": "Everyone", "tester": "Testers", "developer": "Developers",
+             "admin": "Administrators", "server": "Server admins"}
+
 _FRONT = re.compile(r"\A---\n(.*?)\n---\n", re.S)
-_NAME = re.compile(r"^\d+-([a-z0-9-]+)\.md$")
+_PART_FILE = re.compile(r"^\d+-([a-z0-9-]+)\.md$")
+_HEADING = re.compile(r"^## (.+?)(?:\s*\{#([a-z0-9-]+)\})?\s*$")
+_FOR = re.compile(r"^<!--\s*for:\s*(.*?)\s*-->\s*$")
+_LINK = re.compile(r"\]\((manual:([a-z-]+))?(#[a-z0-9-]+)?\)")
+_MERMAID = re.compile(r'<pre><code class="language-mermaid">(.*?)</code></pre>', re.S)
 
 
 @dataclass
 class Section:
-    anchor: str
+    id: str
     title: str
-    text: str
+    audiences: list[str]
+    body: str
+    html: Markup = Markup("")
+    part: "Part | None" = None
+
+    @property
+    def labels(self) -> list[str]:
+        return [AUDIENCES[a] for a in self.audiences if a in AUDIENCES]
 
 
 @dataclass
-class Chapter:
+class Part:
     slug: str
     title: str
     covers: list[str]
-    html: Markup
-    intro: str
+    intro: Markup
+    intro_md: str = ""
     sections: list[Section] = field(default_factory=list)
 
 
-def _render(text: str) -> tuple[Markup, list[tuple[str, str]]]:
-    md = markdown.Markdown(extensions=["tables", "fenced_code", "sane_lists", "toc"],
-                           extension_configs={"toc": {"permalink": False}})
-    html = md.convert(text)
-    heads = [(t["id"], t["name"]) for t in md.toc_tokens if t["level"] == 2]
-    return Markup(html), heads
+@dataclass
+class Book:
+    id: str
+    title: str
+    description: str
+    intro: Markup
+    intro_md: str
+    wiki: str
+    parts: list[Part]
+
+    @property
+    def sections(self) -> list[Section]:
+        return [s for p in self.parts for s in p.sections]
 
 
-def _parse(path: Path) -> Chapter:
-    raw = path.read_text(encoding="utf-8")
+def _front(raw: str) -> tuple[dict[str, str], str]:
     m = _FRONT.match(raw)
-    meta = dict(line.split(":", 1) for line in (m.group(1).splitlines() if m else []) if ":" in line)
-    body = raw[m.end():] if m else raw
-    covers = [c.strip() for c in meta.get("covers", "").split(",") if c.strip()]
-    html, heads = _render(body)
-    parts = re.split(r"^## .*$", body, flags=re.M)
-    sections = [Section(anchor, title, parts[i + 1]) for i, (anchor, title) in enumerate(heads)
-                if i + 1 < len(parts)]
-    return Chapter(slug=_NAME.match(path.name).group(1), title=meta.get("title", path.stem).strip(),
-                   covers=covers, html=html, intro=parts[0].strip(), sections=sections)
+    if not m:
+        return {}, raw
+    meta = dict((k.strip(), v.strip()) for k, v in
+                (line.split(":", 1) for line in m.group(1).splitlines() if ":" in line))
+    return meta, raw[m.end():]
+
+
+def _blocks(body: str) -> tuple[str, list[tuple[str, str | None, list[str], str]]]:
+    """(intro, [(title, explicit id, audiences, body)]) split on `## ` lines outside code fences."""
+    intro, sections, current, fence = [], [], None, False
+    for line in body.splitlines():
+        if line.lstrip().startswith("```"):
+            fence = not fence
+        m = None if fence else _HEADING.match(line)
+        if m:
+            current = [m.group(1).strip(), m.group(2), ["everyone"], []]
+            sections.append(current)
+            continue
+        if current is not None and not current[3] and _FOR.match(line):
+            current[2] = [a.strip() for a in _FOR.match(line).group(1).split(",") if a.strip()]
+            continue
+        (current[3] if current is not None else intro).append(line)
+    return "\n".join(intro).strip(), [(t, i, a, "\n".join(b).strip()) for t, i, a, b in sections]
+
+
+def _links(text: str, book: str) -> str:
+    """manual:<book>#id and #id -> /manual?book=…#id, so they work on any page (and in search)."""
+    def to(m: re.Match) -> str:
+        target, anchor = m.group(2) or book, m.group(3) or ""
+        if not m.group(1) and not anchor:
+            return m.group(0)
+        return f"](/manual?book={target}{anchor})"
+    return _LINK.sub(to, text)
+
+
+def _diagram(m: re.Match) -> str:
+    src = html.unescape(m.group(1))
+    title = next((l.split(":", 1)[1].strip() for l in src.splitlines() if l.strip().startswith("%% title:")),
+                 "Diagram")
+    return (f'<figure class="manual-diagram"><pre class="mermaid" role="img" '
+            f'aria-label="{html.escape(title)}">{html.escape(src)}</pre></figure>')
+
+
+def render(text: str, book: str) -> Markup:
+    out = markdown.markdown(_links(text, book), extensions=["tables", "fenced_code", "sane_lists", "attr_list"])
+    return Markup(_MERMAID.sub(_diagram, out))
+
+
+def _sections(blocks, book: str, part: "Part | None") -> list[Section]:
+    return [Section(id=i or slugify(t, "-"), title=t, audiences=a, body=b, html=render(b, book), part=part)
+            for t, i, a, b in blocks]
+
+
+def _user_book() -> Book | None:
+    files = sorted(p for p in (MANUAL_DIR / "user").glob("*.md") if _PART_FILE.match(p.name))
+    if not files:
+        return None
+    parts = []
+    for p in files:
+        meta, body = _front(p.read_text(encoding="utf-8"))
+        intro, blocks = _blocks(body)
+        part = Part(slug=_PART_FILE.match(p.name).group(1), title=meta.get("title", p.stem),
+                    covers=[c.strip() for c in meta.get("covers", "").split(",") if c.strip()],
+                    intro=render(intro, "user"), intro_md=intro)
+        part.sections = _sections(blocks, "user", part)
+        parts.append(part)
+    return Book("user", USER_BOOK["title"], USER_BOOK["description"], Markup(""), "", USER_BOOK["wiki"], parts)
+
+
+def _single_book(book_id: str) -> Book | None:
+    path = MANUAL_DIR / f"{book_id}.md"
+    if not path.exists():
+        return None
+    meta, body = _front(path.read_text(encoding="utf-8"))
+    intro, blocks = _blocks(body)
+    part = Part(slug=book_id, title="", covers=[], intro=Markup(""))
+    part.sections = _sections(blocks, book_id, part)
+    return Book(book_id, meta.get("title", book_id), meta.get("description", ""), render(intro, book_id),
+                intro, meta.get("wiki", ""), [part])
 
 
 @lru_cache(maxsize=1)
-def chapters() -> tuple[Chapter, ...]:
-    return tuple(_parse(p) for p in sorted(MANUAL_DIR.glob("*.md")) if _NAME.match(p.name))
+def books() -> tuple[Book, ...]:
+    found = [_user_book() if b == "user" else _single_book(b) for b in BOOK_ORDER]
+    return tuple(b for b in found if b)
 
 
-def chapter(slug: str) -> Chapter | None:
-    return next((c for c in chapters() if c.slug == slug), None)
+def book(book_id: str | None) -> Book | None:
+    return next((b for b in books() if b.id == book_id), None)
 
+
+# --- search -------------------------------------------------------------------------------
 
 def _plain(text: str) -> str:
     text = re.sub(r"```.*?```", " ", text, flags=re.S)
     text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
-    return re.sub(r"\s+", " ", re.sub(r"[*_`#>|]", " ", text)).strip()
+    return re.sub(r"\s+", " ", re.sub(r"[*_`#>|]", " ", text)).strip().lower()
 
 
-def search(query: str, limit: int = 30) -> list[dict]:
-    """Sections containing every word of the query, best (most hits, title hits) first."""
+def search(query: str, limit: int = 40) -> list[tuple[Book, Section]]:
+    """Sections of every book containing every word, best first (title hits count most)."""
     words = [w for w in query.lower().split() if w]
     if not words:
         return []
     hits = []
-    for c in chapters():
-        for s in c.sections:
-            plain = _plain(s.text)
-            hay = f"{s.title} {plain}".lower()
+    for order, b in enumerate(books()):
+        for s in b.sections:
+            hay = f"{s.title.lower()} {_plain(s.body)}"
             if all(w in hay for w in words):
                 score = sum(hay.count(w) for w in words) + 10 * sum(w in s.title.lower() for w in words)
-                hits.append((score, c, s, plain))
-    hits.sort(key=lambda h: -h[0])
-    return [{"chapter": c, "section": s, "snippet": _snippet(plain, words)} for _, c, s, plain in hits[:limit]]
+                hits.append((-score, order, b, s))
+    hits.sort(key=lambda h: (h[0], h[1]))
+    return [(b, s) for _, _, b, s in hits[:limit]]
 
 
-def _snippet(plain: str, words: list[str], width: int = 160) -> Markup:
-    low = plain.lower()
-    at = min((low.find(w) for w in words if w in low), default=0)
-    start = max(0, at - width // 3)
-    text = ("…" if start else "") + plain[start:start + width] + ("…" if start + width < len(plain) else "")
-    out = escape(text)
-    for w in sorted(set(words), key=len, reverse=True):
-        out = Markup(re.sub(f"({re.escape(str(escape(w)))})", r"<mark>\1</mark>", str(out), flags=re.I))
-    return out
-
+# --- Help link ----------------------------------------------------------------------------
 
 def help_for(route_path: str | None, tab: str | None = None) -> str | None:
     """/manual link for the screen with this route path (and System tab), or None."""
-    if not route_path:
+    user = book("user")
+    if not route_path or not user:
         return None
-    exact = f"{route_path}?tab={tab}" if tab else None
-    for c in chapters():
-        if exact and exact in c.covers:
-            return f"/manual?tab={c.slug}#{_anchor(c, tab)}"
-    for c in chapters():
-        if route_path in c.covers:
-            return f"/manual?tab={c.slug}"
+    if tab:
+        for part in user.parts:
+            if f"{route_path}?tab={tab}" in part.covers:
+                return f"/manual?book=user#{_tab_section(part, tab)}"
+    for part in user.parts:
+        if route_path in part.covers:
+            return f"/manual?book=user#part-{part.slug}"
     return None
 
 
-def _anchor(c: Chapter, tab: str) -> str:
-    """The section of a System chapter that documents this tab (its title names the tab)."""
-    want = tab.replace("-", " ").lower()
+def _tab_section(part: Part, tab: str) -> str:
+    """The System section that documents this tab (its title names the tab)."""
     labels = {"queue": "build queue", "tasks": "scheduled tasks", "templates": "base databases",
               "jobs": "recent jobs", "sign-in": "sign-in"}
-    want = labels.get(tab, want)
-    return next((s.anchor for s in c.sections if want in s.title.lower()), "")
+    want = labels.get(tab, tab.replace("-", " ").lower())
+    return next((s.id for s in part.sections if want in s.title.lower()), f"part-{part.slug}")
+
+
+# --- wiki copies --------------------------------------------------------------------------
+
+def _wiki_links(text: str) -> str:
+    def to(m: re.Match) -> str:
+        if not m.group(1):
+            return m.group(0)
+        b = book(m.group(2))
+        page = (b.wiki if b and b.wiki else m.group(2)).removesuffix(".md")
+        return f"]({page}{m.group(3) or ''})"
+    return _LINK.sub(to, text)
+
+
+def wiki_pages() -> dict[str, str]:
+    """{file name: Markdown} for every book with a wiki page; generated, never edited by hand."""
+    pages = {}
+    for b in books():
+        if not b.wiki:
+            continue
+        out = ["<!-- Generated from previewer/manual by `python -m previewer.cli manual-wiki`; "
+               "edit the manual, not this page. -->", f"# {b.title}", "", f"_{b.description}_", ""]
+        if b.intro_md:
+            out += [_wiki_links(b.intro_md), ""]
+        for part in b.parts:
+            if part.title:
+                out += [f'<a id="part-{part.slug}"></a>', "", f"# {part.title}", ""]
+                if part.intro_md:
+                    out += [_wiki_links(part.intro_md), ""]
+            for s in part.sections:
+                out += [f'<a id="{s.id}"></a>', "", f"## {s.title}", ""]
+                if s.audiences != ["everyone"]:
+                    out += [f"_For: {', '.join(s.labels)}_", ""]
+                out += [_wiki_links(s.body), ""]
+        pages[b.wiki] = "\n".join(out).rstrip() + "\n"
+    return pages
+
+
+def write_wiki(target: Path = WIKI_DIR) -> list[Path]:
+    target.mkdir(parents=True, exist_ok=True)
+    written = []
+    for name, text in wiki_pages().items():
+        (target / name).write_text(text, encoding="utf-8")
+        written.append(target / name)
+    return written
