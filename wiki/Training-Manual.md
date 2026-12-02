@@ -166,7 +166,7 @@ sequenceDiagram
         Preview-->>You: Odoo login page (admin / admin)
     else Preview is sleeping
         Previewer-->>You: Waking up… (reloads every 5 seconds)
-        Previewer->>Preview: Start it; database and files were kept
+        Previewer->>Preview: Start it (database and files were kept)
         Preview-->>You: Odoo opens, usually in under a minute
     end
 ```
