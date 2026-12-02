@@ -63,29 +63,31 @@ docker pull odoo:18 && docker pull odoo:19
 
 ## Add a project
 
-**Projects → Add project**, then **Test connection**, **Save** and **Sync branches now**.
+First add a **Git credential** (**Git credentials → Add credential**: a GitHub username and a
+read-only token, Contents + Metadata). The first one becomes the default.
+
+Then **Projects → Add project**, fill in the form and press **Save and continue**. **Test
+connection** checks the repository with the chosen credential first.
 
 | Field | Notes |
 | --- | --- |
-| Repo URL, access token | Fine-grained, read-only token (Contents + Metadata). Stored encrypted; never shown again. |
-| Default Odoo version | Each branch can override it from the dropdown on the project page. |
-| Edition | `enterprise` adds the Odoo Enterprise addons from `ENTERPRISE_REPO_URL` (branch = version). |
+| Name, Slug | The slug is the first part of every preview address (`<slug>-<branch>.<DOMAIN>`). Blank = made from the name. |
+| GitHub repository URL | The repo of custom modules. |
+| Git credential | Which credential pulls it; blank = the default credential. Stored encrypted, never shown. |
+| Default Odoo version, Edition | Each branch can override the version. `enterprise` adds the Odoo Enterprise addons (per version on **Odoo versions**). |
 | Module name | Only for repos whose root *is* a module (has `__manifest__.py`): its technical name, e.g. `payroll_zm`. Blank = repo name. |
-| Modules to install | Blank = every module in the repo. |
-| Branch include / exclude | Regular expressions, e.g. include `^v18$`. |
-| Extra addon repos | Other repos to put on the addons path (dependencies), as JSON. See the example below. |
+| Modules to install | Blank = every module in the repo. Named module sets are on the project's **Modules** tab. |
+| Auto-select new branches matching | Regular expression: new branches that match start selected for building (e.g. `^v18$`). |
+| Hide branches matching | Regular expression: matching branches are not listed at all. |
+| Install demo data | Odoo's demo data in every preview of the project. |
 
-Example: the payroll module depends on the bank module, which lives in another repo whose
-branch names are not version numbers:
+Modules from other repos go on the project's **Dependencies** tab: each dependency is a repo
+(with its own credential if needed) and the branch to use per Odoo version; a version without an
+entry uses the branch named after the version (`18.0`). Python packages that modules declare in
+their manifest (`external_dependencies`) or in a `requirements.txt` are installed automatically.
 
-```json
-[{"url": "https://github.com/ISWE-Solutions/bank_extension.git",
-  "module_name": "bank_zm",
-  "branches": {"18.0": "main", "19.0": "v19"}}]
-```
-
-A version without an entry in `branches` uses the branch named after the version (`18.0`).
-Extra repos are fetched with the project's token.
+The in-app **Manual** (sidebar → Help) covers every screen; see its Getting started book for
+first-day paths and the Training manual for exercises.
 
 Each preview's Odoo login is `admin` / `admin` (fresh database, sample data only).
 

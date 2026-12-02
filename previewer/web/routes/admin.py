@@ -18,6 +18,7 @@ router = APIRouter(prefix="/admin")
 
 VERSION_RE = re.compile(r"^\d+\.\d+$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+$")
+USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,63}$")  # a login without email, like the server's admin
 
 
 # ---------- Odoo versions ----------
@@ -196,8 +197,9 @@ def users(request: Request, q: str = "", page: int = 1,
 def invite(request: Request, email: str = Form(...), name: str = Form(""),
            password: str = Form(...), s: Session = Depends(get_db), user: User = Depends(current_user)):
     email = email.strip().lower()
-    if not EMAIL_RE.match(email) or len(password) < 8:
-        flash(request, "Need a valid email and a password of at least 8 characters.", "error")
+    if not (EMAIL_RE.match(email) or USERNAME_RE.match(email)) or len(password) < 8:
+        flash(request, "Need an email address or a username (3 or more letters, digits, '.', '_' or '-') "
+                       "and a password of at least 8 characters.", "error")
     elif s.scalars(select(User).where(User.email == email)).first():
         flash(request, f"{email} already has an account.", "error")
     else:

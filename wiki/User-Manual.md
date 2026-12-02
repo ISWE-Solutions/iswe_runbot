@@ -820,7 +820,7 @@ If a version has no working Enterprise source, Enterprise projects on that versi
 
 ### Adding a user
 
-Under **Invite a user**, enter the **Email**, an optional **Name** and a **Password** (at least 8 characters), then press **Add user**. No email is sent: share the password with the person securely. They can then sign in with email and password.
+Under **Add a user**, enter an **Email or username**, an optional **Name** and a **Password** (at least 8 characters), then press **Add user**. A username (3 or more lowercase letters, digits, `.`, `_` or `-`) suits a shared or service login that has no mailbox. No email is sent: share the password with the person securely. They can then sign in with that email or username and the password.
 
 You do not need to add people who sign in with Microsoft or GitHub. Their account is created the first time they sign in, matched by email address. Such accounts have no password, so they can only sign in with Microsoft or GitHub unless you set one.
 

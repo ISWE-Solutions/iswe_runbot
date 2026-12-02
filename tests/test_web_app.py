@@ -397,6 +397,16 @@ def test_preview_host_status_page(s):
     assert c.get("/health").status_code == 200
 
 
+def test_preview_host_stopped_page_says_how_to_start_it(s):
+    p = make_project(s)
+    b = make_branch(s, p)
+    s.add(Build(branch_id=b.id, commit_sha="a" * 40, odoo_version="18.0", status="stopped"))
+    s.commit()
+    r = TestClient(app, base_url="http://payroll-v18.preview.localhost").get("/")
+    assert r.status_code == 503 and "This preview was stopped" in r.text and "press Wake" in r.text
+    assert "asleep" not in r.text
+
+
 # ---------- health & logs ----------
 
 def test_health_reports_worker_heartbeat(s, tmp_path, monkeypatch):
@@ -445,6 +455,24 @@ def test_log_poll_keeps_going_while_building(s, user_client, tmp_path, monkeypat
 
 
 # ---------- admin ----------
+
+def test_add_user_by_username_and_reject_bad_logins(s, user_client):
+    c = user_client
+    page = c.get("/admin/users").text
+    assert "Add a user" in page and "Invite a user" not in page and "No email is sent" in page
+    c.post("/admin/users", data={"email": "Ci-Robot", "name": "CI", "password": "longenough1"})
+    assert s.query(User).filter_by(email="ci-robot").one().active
+    for bad in ("x", "has space", "-dash-first"):
+        c.post("/admin/users", data={"email": bad, "password": "longenough1"})
+    assert s.query(User).count() == 2  # the signed-in user and ci-robot
+    assert "Need an email address or a username" in c.get("/admin/users").text
+
+    # the new login works on the sign-in page
+    other = client()
+    token = csrf_of(other)
+    r = other.post("/login", data={"email": "ci-robot", "password": "longenough1", "csrf_token": token, "next": "/"})
+    assert r.status_code == 303 and r.headers["location"] == "/"
+
 
 def test_admin_users_and_versions(s, user_client):
     c = user_client
