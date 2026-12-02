@@ -147,17 +147,18 @@ def image_id(image: str) -> str:
     return client().images.get(image).id[:19]
 
 
-def ensure_image(base_image: str, version: str, requirements: Path | None, log: BuildLog) -> str:
-    """odoo:<version> as is, or a cached image with the repo's requirements.txt installed."""
+def ensure_image(base_image: str, version: str, requirements: str, log: BuildLog) -> str:
+    """odoo:<version> as is, or a cached image (one per package list) with these Python
+    packages (requirements.txt text) installed."""
     dc = client()
     try:
         dc.images.get(base_image)
     except ImageNotFound:
         log.step(f"Pulling {base_image}")
         dc.images.pull(base_image)
-    if requirements is None:
+    if not requirements.strip():
         return base_image
-    content = requirements.read_bytes()
+    content = requirements.encode()
     tag = f"previewer-odoo:{version}-{hashlib.sha256(base_image.encode() + content).hexdigest()[:12]}"
     try:
         dc.images.get(tag)
@@ -165,7 +166,7 @@ def ensure_image(base_image: str, version: str, requirements: Path | None, log: 
         return tag
     except ImageNotFound:
         pass
-    log.step(f"Building image {tag} with requirements.txt")
+    log.step(f"Building image {tag} with the Python packages (once; later builds reuse it)")
     dockerfile = (
         f"FROM {base_image}\nUSER root\nCOPY requirements.txt /tmp/requirements.txt\n"
         "RUN pip3 install --no-cache-dir --break-system-packages -r /tmp/requirements.txt"
@@ -183,7 +184,9 @@ def ensure_image(base_image: str, version: str, requirements: Path | None, log: 
         if "stream" in chunk:
             log.write(chunk["stream"])
         if "error" in chunk:
-            raise RuntimeError(f"Image build failed: {chunk['error']}")
+            raise RuntimeError(f"Installing the Python packages failed: {chunk['error'].strip()}. "
+                               "Check the package names in requirements.txt and in the manifests' "
+                               "'external_dependencies'.")
     return tag
 
 

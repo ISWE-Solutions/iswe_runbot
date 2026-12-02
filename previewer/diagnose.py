@@ -219,9 +219,9 @@ def diagnose(log: str, mounts: dict[str, Source] | None = None,
         if m:
             path, ln = _last_mnt_file("\n".join(lines[max(0, i - 30): i + 1]))
             pkg = re.search(r"No module named '([\w.]+)'", m.group(2))
-            hint = (f"The Python package {pkg.group(1).split('.')[0]} is not installed: add it to "
-                    "requirements.txt at the repo root (the previewer installs it) and list it under "
-                    "'external_dependencies' in the manifest." if pkg else "Check the import.")
+            hint = (f"The Python package {pkg.group(1).split('.')[0]} is not installed: list it under "
+                    "'external_dependencies': {'python': [...]} in the manifest (or in requirements.txt "
+                    "at the repo root); the previewer installs both." if pkg else "Check the import.")
             add(_finding("python_import", "Python import failed", f"{m.group(1)}: {m.group(2)}", hint,
                          mounts, path, ln))
         m = re.search(r'Unable to install module "(\w+)" because an external dependency is not met: (.+)', l)
@@ -229,8 +229,10 @@ def diagnose(log: str, mounts: dict[str, Source] | None = None,
             pkg = re.search(r"External dependency (\S+) not installed", m.group(2))
             name = pkg.group(1) if pkg else m.group(2).split()[0]
             add(Finding("python_package", "Missing Python package", m.group(2),
-                        f"Add {name} to requirements.txt at the repo root; the previewer builds an image "
-                        "with it.", module=m.group(1)))
+                        f"The previewer installs {name} from the manifest's external_dependencies and the "
+                        "repos' requirements.txt; if it still fails, the name is not a pip package (use the "
+                        "name pip installs) or its install failed: see 'Python packages' in the log.",
+                        module=m.group(1)))
         m = re.search(r'install module "(\w+)" that depends on module "(\w+)"', l)
         if m:
             add(Finding("missing_dependency", "Missing module dependency",

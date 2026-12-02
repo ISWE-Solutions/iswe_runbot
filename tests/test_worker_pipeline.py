@@ -322,3 +322,38 @@ def test_duplicate_modules_across_parts(tmp_path):
 def test_preview_config_listens_on_all_interfaces():
     conf = docker_ops.render_conf(db_name="d", admin_passwd="x", addons="/mnt/src", db_user="u", db_password="p")
     assert "http_interface = 0.0.0.0" in conf  # Odoo 20 defaults to 127.0.0.1
+
+
+def _module(d: Path, name: str, external: list[str] | None = None) -> None:
+    (d / name).mkdir(parents=True)
+    ext = f", 'external_dependencies': {{'python': {external!r}}}" if external is not None else ""
+    (d / name / "__manifest__.py").write_text(f"{{'name': '{name}', 'depends': ['base']{ext}}}")
+
+
+def test_python_requirements_from_manifests_and_every_repo(tmp_path):
+    src, dep, ent = tmp_path / "src", tmp_path / "extra" / "0", tmp_path / "enterprise"
+    _module(src, "meal_ai", ["httpx", "numpy"])
+    _module(src, "meal_unused", ["tensorflow"])  # not installed: its packages are not needed
+    _module(dep, "bank_zm", ["httpx"])
+    _module(ent, "web_enterprise", [])
+    (src / "requirements.txt").write_text("# pinned\nnumpy==2.1.0\n-r other.txt\nrequests  # http\n")
+    (dep / "bank_zm" / "requirements.txt").write_text("pandas\n")
+    text, origins = pipeline.python_requirements([dep, src], [dep, src, ent],
+                                                 ["bank_zm", "meal_ai", "web_enterprise"])
+    assert text == "pandas\nnumpy==2.1.0\nrequests\nhttpx\nnumpy\n"
+    assert origins == ["pandas (bank_zm/requirements.txt)", "numpy==2.1.0 (requirements.txt)",
+                       "requests (requirements.txt)", "httpx (bank_zm manifest)", "numpy (meal_ai manifest)"]
+
+
+def test_python_requirements_empty_when_nothing_is_asked(tmp_path):
+    _module(tmp_path / "src", "payroll_zm")
+    assert pipeline.python_requirements([tmp_path / "src"], [tmp_path / "src"], ["payroll_zm"]) == ("", [])
+
+
+def test_ensure_image_keeps_plain_odoo_without_packages(monkeypatch):
+    class Images:
+        def get(self, name):
+            return name
+
+    monkeypatch.setattr(docker_ops, "client", lambda: type("C", (), {"images": Images()})())
+    assert docker_ops.ensure_image("odoo:19", "19.0", "", logs.BuildLog.__new__(logs.BuildLog)) == "odoo:19"

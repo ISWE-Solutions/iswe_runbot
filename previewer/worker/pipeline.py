@@ -186,11 +186,39 @@ def place_export(export: Path, dest: Path, module_name: str) -> None:
         export.rename(dest)
 
 
-def find_requirements(src: Path) -> Path | None:
-    for p in [src / "requirements.txt", *src.glob("*/requirements.txt")]:
-        if p.is_file() and p.read_text(errors="replace").strip():
-            return p
-    return None
+def python_requirements(repo_dirs: list[Path], manifest_dirs: list[Path],
+                        install: list[str]) -> tuple[str, list[str]]:
+    """The Python packages the build needs, as requirements.txt text: every requirements.txt in
+    the repos (root and one level down), then external_dependencies['python'] from the manifests
+    of the modules being installed. Also returns where each came from, for the log.
+    Option lines (-r, -e, --index-url ...) are skipped: they cannot work in the image build."""
+    lines: list[str] = []
+    origins: list[str] = []
+
+    def add(line: str, origin: str) -> None:
+        line = line.split(" #", 1)[0].strip()
+        if line and not line.startswith(("#", "-")) and line not in lines:
+            lines.append(line)
+            origins.append(f"{line} ({origin})")
+
+    for d in repo_dirs:
+        for p in [d / "requirements.txt", *sorted(d.glob("*/requirements.txt"))]:
+            if p.is_file():
+                for raw in p.read_text(errors="replace").splitlines():
+                    add(raw, f"{p.parent.name}/requirements.txt" if p.parent != d else "requirements.txt")
+    wanted = set(install)
+    for d in manifest_dirs:
+        for mf in sorted(d.glob("*/__manifest__.py")):
+            if mf.parent.name not in wanted:
+                continue
+            try:
+                data = ast.literal_eval(mf.read_text(encoding="utf-8", errors="replace"))
+                pkgs = (data.get("external_dependencies") or {}).get("python") or []
+            except (ValueError, SyntaxError, AttributeError):
+                continue
+            for pkg in pkgs:
+                add(str(pkg), f"{mf.parent.name} manifest")
+    return ("\n".join(lines) + "\n" if lines else ""), origins
 
 
 def test_tags(spec: BuildSpec) -> str:
@@ -341,17 +369,20 @@ def _prepare(spec: BuildSpec, blog: BuildLog):
     if clash:
         raise BuildFailed(clash)
 
-    # 2. Prepare image
-    req_dirs = [d for _, d in addon_dirs] if spec.combo else [bdir / "src"]
-    requirements = next((r for r in map(find_requirements, req_dirs) if r), None)
-    version_image = spec.base_image
+    # 2. Find modules and plan the install (core modules come from the plain Odoo image)
+    _plan_install(spec, bdir, enterprise_dir, blog, spec.base_image)
+
+    # 3. Prepare image: plain Odoo, or a cached one with the Python packages the repos and the
+    #    manifests of the modules being installed ask for
+    repo_dirs = [d for _, d in addon_dirs]
+    requirements, origins = python_requirements(
+        repo_dirs, repo_dirs + ([enterprise_dir] if enterprise_dir else []), spec.install)
+    if origins:
+        blog.step("Python packages to install: " + ", ".join(origins))
     image = docker_ops.ensure_image(spec.base_image, spec.version, requirements, blog)
     with session_scope() as s:
         s.get(Build, spec.build_id).image = image
     spec.base_image = image
-
-    # 3. Find modules and plan the install
-    _plan_install(spec, bdir, enterprise_dir, blog, version_image)
 
     # The build's own Postgres role: owns only this build's database (worker/pg.py)
     db_password = random_secret()
