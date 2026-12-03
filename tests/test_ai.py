@@ -51,26 +51,38 @@ class Resp:
 
 # --- settings and memory --------------------------------------------------------------------
 
-def test_off_by_default_and_reserve_counts_only_when_on(s):
-    c = ai.config(s)
-    assert (c.enabled, c.url, c.model, c.memory) == (False, "http://ollama:11434", "qwen2.5-coder:1.5b", "1536m")
-    system = ai.reserved_memory(s)
-    _on(s)
-    assert int(ai.reserved_memory(s)) == int(system) + 1536 * 1024**2
-
-
-def test_running_limit_keeps_the_models_memory_free(s, monkeypatch):
+def test_off_by_default_and_takes_no_memory_from_previews(s, monkeypatch):
     from previewer.worker import automation
+    c = ai.config(s)
+    assert (c.enabled, c.url, c.model) == (False, "http://ollama:11434", "qwen2.5-coder:1.5b")
     monkeypatch.setattr(automation, "host_memory", lambda: 12 * 1024**3)
     monkeypatch.setattr(automation, "_cached", lambda key, fn: None)
     appsettings.put(s, "max_running_previews", "20")
-    appsettings.put(s, "preview_memory_limit", "1g")
-    appsettings.put(s, "build_memory_limit", "2g")
     s.commit()
     off = automation.running_limit()
-    _on(s, ai_memory="2g")
-    on = automation.running_limit()
-    assert 1 <= on < off, (off, on)
+    _on(s)
+    assert automation.running_limit() == off  # it borrows the build slot instead
+
+
+def test_answers_wait_for_running_builds_and_builds_wait_for_answers(s, user_client, monkeypatch):
+    build = _failed_build(s)
+    _on(s)
+    other = Build(branch_id=build.branch_id, commit_sha="d" * 40, odoo_version="19.0", status="building")
+    s.add(other)
+    s.commit()
+    monkeypatch.setattr(ai, "ask", lambda c, prompt: pytest.fail("must not ask while a build runs"))
+    r = user_client.post(f"/builds/{build.id}/explain")
+    assert "A build is running and needs the memory the assistant uses" in r.text
+
+    from previewer.worker.main import Worker
+    monkeypatch.setattr(ai, "model_loaded", lambda c: True)
+    assert Worker()._ai_answering() is True
+    monkeypatch.setattr(ai, "model_loaded", lambda c: False)
+    assert Worker()._ai_answering() is False
+    appsettings.put(s, "ai_enabled", "0")
+    s.commit()
+    monkeypatch.setattr(ai, "model_loaded", lambda c: True)
+    assert Worker()._ai_answering() is False  # off: never holds builds
 
 
 def test_ai_tab_saves_and_validates(s, user_client, monkeypatch):
@@ -79,15 +91,14 @@ def test_ai_tab_saves_and_validates(s, user_client, monkeypatch):
     c = user_client
     page = c.get("/admin/system", params={"tab": "ai"}).text
     assert 'data-status="ai">Off' in page and "Not reachable" in page and "Download model" not in page
-    r = c.post("/admin/system/ai", data={"ai_enabled": "on", "ai_url": "ollama:11434", "ai_model": "Bad Model!",
-                                         "ai_memory": "lots"})
+    r = c.post("/admin/system/ai", data={"ai_enabled": "on", "ai_url": "ollama:11434", "ai_model": "Bad Model!"})
     assert r.status_code == 400 and "Like http://ollama:11434" in r.text and "An Ollama model name" in r.text
     assert appsettings.get(s, "ai_enabled") == "0"
     r = c.post("/admin/system/ai", data={"ai_enabled": "on", "ai_url": "http://ollama:11434/",
-                                         "ai_model": "qwen2.5-coder:3b", "ai_memory": "2560m"})
+                                         "ai_model": "qwen2.5-coder:3b"})
     assert r.status_code == 303
     s.expire_all()
-    assert ai.config(s) == ai.Config(True, "http://ollama:11434", "qwen2.5-coder:3b", "2560m")
+    assert ai.config(s) == ai.Config(True, "http://ollama:11434", "qwen2.5-coder:3b")
     assert 'data-status="ai">On' in c.get("/admin/system", params={"tab": "ai"}).text
 
 
@@ -98,14 +109,14 @@ def test_status_reads_version_models_and_memory(monkeypatch):
                "/api/tags": {"models": [{"name": "qwen2.5-coder:1.5b", "size": 986_000_000}]},
                "/api/ps": {"models": [{"name": "qwen2.5-coder:1.5b", "size": 1_400_000_000}]}}
     monkeypatch.setattr(ai.httpx, "get", lambda url, timeout: Resp(data=answers[url.split("11434")[1]]))
-    st = ai.status(ai.Config(True, "http://ollama:11434", "qwen2.5-coder:1.5b", "1536m"))
+    st = ai.status(ai.Config(True, "http://ollama:11434", "qwen2.5-coder:1.5b"))
     assert st == {"reachable": True, "version": "0.40.15", "downloaded": True, "size_gb": 0.99,
                   "loaded_gb": 1.4, "error": ""}
 
     def down(url, timeout):
         raise httpx.ConnectError("refused")
     monkeypatch.setattr(ai.httpx, "get", down)
-    st = ai.status(ai.Config(True, "http://ollama:11434", "m", "1g"))
+    st = ai.status(ai.Config(True, "http://ollama:11434", "m"))
     assert not st["reachable"] and "Cannot reach Ollama at http://ollama:11434" in st["error"]
 
 
@@ -126,7 +137,7 @@ def test_model_download_records_progress_and_failure(monkeypatch):
         def iter_lines(self):
             yield from self.lines
 
-    c = ai.Config(True, "http://ollama:11434", "qwen2.5-coder:1.5b", "1536m")
+    c = ai.Config(True, "http://ollama:11434", "qwen2.5-coder:1.5b")
     monkeypatch.setattr(ai.httpx, "stream", lambda *a, **k: Stream(
         [json.dumps({"status": "pulling", "total": 100, "completed": 40}), json.dumps({"status": "success"})]))
     ai._pull_lock.acquire()
@@ -141,7 +152,7 @@ def test_model_download_records_progress_and_failure(monkeypatch):
 
 
 def test_ask_errors_are_plain_and_one_question_at_a_time(monkeypatch):
-    c = ai.Config(True, "http://ollama:11434", "qwen2.5-coder:1.5b", "1536m")
+    c = ai.Config(True, "http://ollama:11434", "qwen2.5-coder:1.5b")
     monkeypatch.setattr(ai.httpx, "post", lambda *a, **k: Resp(404))
     with pytest.raises(ai.AIError, match="not downloaded yet"):
         ai.ask(c, "q")
@@ -162,6 +173,7 @@ def test_ask_errors_are_plain_and_one_question_at_a_time(monkeypatch):
     sent = {}
     monkeypatch.setattr(ai.httpx, "post", lambda url, json, timeout: sent.update(json) or Resp(data={"response": " Fine. "}))
     assert ai.ask(c, "q") == "Fine." and sent["model"] == "qwen2.5-coder:1.5b" and sent["stream"] is False
+    assert sent["keep_alive"] == 0  # the model is freed right after answering
 
 
 def test_prompt_carries_diagnosis_summary_plan_and_log_tail():

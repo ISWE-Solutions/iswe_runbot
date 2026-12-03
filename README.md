@@ -196,8 +196,9 @@ encrypted. Each channel has a **Send test** button.
 System → AI assistant switches on a small AI model that runs on this server (the `ollama`
 service; nothing leaves the server). Failed builds then get **Explain this failure**: the model
 reads the build's diagnosis and the end of its log and suggests a fix. Press **Download model**
-once (`qwen2.5-coder:1.5b`, about 1 GB). While it is on, its memory (**Memory to keep free for the
-model**) is kept free when fitting previews. `AI_MEMORY_LIMIT` in `.env` caps the service (3g).
+once (`qwen2.5-coder:1.5b`, about 1 GB). It takes no memory from previews: it borrows the memory
+set aside for a build (answers only between builds, model unloaded after each answer, new builds
+wait for an answer in progress). `AI_MEMORY_LIMIT` in `.env` caps the service (3g).
 Locally the service starts only with `docker compose --profile ai up -d`.
 
 ## Email

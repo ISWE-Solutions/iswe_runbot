@@ -423,7 +423,7 @@ async def save_ai(request: Request, s: Session = Depends(get_db), user: User = D
     errors = system_view.save_ai(s, form)
     if errors:
         s.rollback()
-        typed = {k: str(form.get(k) or "") for k in ("ai_url", "ai_model", "ai_memory")}
+        typed = {k: str(form.get(k) or "") for k in ("ai_url", "ai_model")}
         flash(request, "AI assistant not saved: check the highlighted fields.", "error")
         return render(request, "admin_system.html",
                       _system_ctx(s, tab="ai", ai_errors=errors, ai_form=typed), status_code=400)
@@ -453,6 +453,7 @@ def ai_status_fragment(request: Request, s: Session = Depends(get_db), user: Use
 def ai_test(request: Request, s: Session = Depends(get_db), user: User = Depends(current_user)):
     from ... import ai
     try:
+        ai.check_build_slot(s)
         answer = ai.ask(ai.config(s), "In one short sentence, what is Odoo?",
                         system="You answer in one short sentence.", max_tokens=60)
     except ai.AIError as e:

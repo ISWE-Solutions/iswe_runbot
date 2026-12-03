@@ -56,7 +56,6 @@ def defaults() -> dict[str, str]:
         "ai_enabled": "0",
         "ai_url": "http://ollama:11434",
         "ai_model": "qwen2.5-coder:1.5b",
-        "ai_memory": "1536m",
     }
 
 

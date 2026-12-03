@@ -9,7 +9,7 @@
     <dd data-ai-status="model"><code>{{ c.model }}</code> ·
       {% if st.downloaded %}<span class="text-green-700">downloaded</span> ({{ st.size_gb }} GB){% elif downloading %}downloading…{% else %}<span class="text-amber-700">not downloaded</span>{% endif %}</dd>
     <dt class="text-gray-500">In memory now</dt>
-    <dd>{% if st.loaded_gb %}{{ st.loaded_gb }} GB (freed after 5 idle minutes){% else %}no (loads for each answer){% endif %}</dd>
+    <dd>{% if st.loaded_gb %}{{ st.loaded_gb }} GB (answering now; freed when it is done){% else %}no (it loads for each answer){% endif %}</dd>
   </dl>
   {% if downloading %}
     {% set pct = ((pull.completed / pull.total * 100) if pull.total else 0)|round|int %}

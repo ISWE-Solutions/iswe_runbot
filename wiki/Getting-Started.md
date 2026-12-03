@@ -173,7 +173,7 @@ You decide which Odoo versions people can build on, where Enterprise comes from,
 6. **Set up mail.** Email alerts need the mail server on the **Mail** tab: **SMTP server**, **Port**, **Security**, **Username**, **Password** and **From address**, then **Save mail settings**. **Send test email** sends one real message with the saved settings. See [Mail](User-Manual#mail).
 7. **Set up sign-in.** The **Sign-in** tab has a card for Microsoft and one for GitHub, each **Ready** or **Not set up** with "Still needed: …", and the exact address to register with the provider. Microsoft client secrets expire: when Microsoft sign-in stops working, a new secret is usually the fix. See [Sign-in](User-Manual#sign-in-sign-in-with-microsoft-and-github).
 8. **Glance at the housekeeping.** **Scheduled tasks** shows a ✗ for any task whose last run failed, and **Recent jobs** shows failed jobs with their error. A failed `sync` job usually means a Git credential cannot read a repository.
-9. **Switch on the AI assistant (optional).** On the **AI assistant** tab tick **Switch on the AI assistant**, **Save**, then **Download model** (about 1 GB) and **Try it**. Failed builds then offer **Explain this failure**. The tab shows how many previews fit with it on. See [AI assistant](User-Manual#ai-assistant).
+9. **Switch on the AI assistant (optional).** On the **AI assistant** tab tick **Switch on the AI assistant**, **Save**, then **Download model** (about 1 GB) and **Try it**. Failed builds then offer **Explain this failure**. It takes no memory from previews: it borrows a build's memory between builds. See [AI assistant](User-Manual#ai-assistant).
 
 Next: the Training manual, [Module 5: system administration](Training-Manual#training-system).
 

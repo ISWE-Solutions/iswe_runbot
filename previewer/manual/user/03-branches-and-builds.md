@@ -125,7 +125,7 @@ The branch, full commit, Odoo version and Docker image, database, container, pre
 
 When the AI assistant is switched on ([System > AI assistant](#ai-assistant)), the bottom of a failed build's **Why it failed** tab has an **AI suggestion** box with **Explain this failure**. Press it to have the AI model read this build's diagnosis and the end of its log and answer, in plain words, **What went wrong**, **Where** and **How to fix it**. It takes up to a minute; the button spins meanwhile.
 
-The answer is kept with the build, so everyone who opens the build sees it; **Ask again** asks for a fresh one. Treat it as a suggestion from a small model: check it against the log before you change code. If the assistant is busy with another question, you are asked to try again in a minute.
+The answer is kept with the build, so everyone who opens the build sees it; **Ask again** asks for a fresh one. Treat it as a suggestion from a small model: check it against the log before you change code. If the assistant is busy with another question, or a build is running (the assistant borrows a build's memory), you are asked to try again in a minute.
 
 ## Python packages your modules need
 

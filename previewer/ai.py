@@ -2,9 +2,10 @@
 
 Off until `ai_enabled`. Ollama runs as the compose service `ollama` on the control network only
 (previews cannot reach it); the model is downloaded once from System and kept under
-DATA_DIR/ollama. While enabled, `ai_memory` is kept free when fitting previews into the host
-(reserve_bytes), so loading the model never squeezes previews. One question at a time: a second
-gets AIBusy instead of doubling the CPU and memory load. Answers are suggestions, shown as such."""
+DATA_DIR/ollama. The assistant borrows the memory set aside for a build instead of a reserve of
+its own: it answers only while no build is running (BuildRunning), the model is unloaded right
+after each answer (keep_alive 0), and the worker holds new builds while a model is loaded
+(model_loaded). One question at a time: a second gets AIBusy. Answers are suggestions."""
 import json
 import re
 import threading
@@ -13,15 +14,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import appsettings
-from .capacity import parse_memory
 from .config import get_settings
 
 DEFAULT_URL = "http://ollama:11434"
 DEFAULT_MODEL = "qwen2.5-coder:1.5b"
-DEFAULT_MEMORY = "1536m"
 ANSWER_TIMEOUT = 240
 LOG_TAIL_CHARS = 7000
 MODEL_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]*(:[a-z0-9._-]+)?$")
@@ -44,35 +44,41 @@ class AIBusy(AIError):
     pass
 
 
+class BuildRunning(AIError):
+    pass
+
+
 @dataclass
 class Config:
     enabled: bool
     url: str
     model: str
-    memory: str
 
 
 def config(s: Session) -> Config:
     return Config(enabled=appsettings.get(s, "ai_enabled") == "1",
                   url=(appsettings.get(s, "ai_url") or DEFAULT_URL).rstrip("/"),
-                  model=appsettings.get(s, "ai_model") or DEFAULT_MODEL,
-                  memory=appsettings.get(s, "ai_memory") or DEFAULT_MEMORY)
+                  model=appsettings.get(s, "ai_model") or DEFAULT_MODEL)
 
 
-def reserve_bytes(s: Session) -> int:
-    """Memory to keep free for the model when fitting previews (0 while the assistant is off)."""
-    c = config(s)
-    if not c.enabled:
-        return 0
+def builds_running(s: Session) -> int:
+    from .models import Build
+    return s.scalar(select(func.count()).select_from(Build).where(Build.status == "building")) or 0
+
+
+def check_build_slot(s: Session) -> None:
+    """The model uses the memory set aside for a build, so it answers only between builds."""
+    if builds_running(s):
+        raise BuildRunning("A build is running and needs the memory the assistant uses. "
+                           "Ask again when it has finished (the build page shows its progress).")
+
+
+def model_loaded(c: Config) -> bool:
+    """True while Ollama holds a model in memory (the worker then waits before starting a build)."""
     try:
-        return parse_memory(c.memory)
-    except ValueError:
-        return parse_memory(DEFAULT_MEMORY)
-
-
-def reserved_memory(s: Session) -> str:
-    """The system reserve plus the model's, as a byte count capacity.effective_limit accepts."""
-    return str(parse_memory(get_settings().reserved_memory) + reserve_bytes(s))
+        return bool(_get(c, "/api/ps", timeout=2).get("models"))
+    except (httpx.HTTPError, ValueError):
+        return False
 
 
 # --- Ollama -------------------------------------------------------------------------------
@@ -165,7 +171,7 @@ def ask(c: Config, prompt: str, *, system: str = SYSTEM_PROMPT, max_tokens: int 
         raise AIBusy("The assistant is answering another question; try again in a minute.")
     try:
         r = httpx.post(f"{c.url}/api/generate", timeout=httpx.Timeout(10, read=ANSWER_TIMEOUT), json={
-            "model": c.model, "system": system, "prompt": prompt, "stream": False,
+            "model": c.model, "system": system, "prompt": prompt, "stream": False, "keep_alive": 0,
             "options": {"temperature": 0.2, "num_ctx": 8192, "num_predict": max_tokens}})
         if r.status_code == 404:
             raise AIError(f"The model {c.model} is not downloaded yet (System > AI assistant > Download model).")

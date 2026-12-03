@@ -395,10 +395,9 @@
     </div>
     <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="ai_enabled" class="mt-1" {% if c.enabled %}checked{% endif %}>
       <span><span class="font-medium">Switch on the AI assistant</span>
-        <span class="block text-xs text-gray-500">Shows Explain this failure on failed builds, and keeps the model's memory free when fitting previews.</span></span></label>
+        <span class="block text-xs text-gray-500">Shows Explain this failure on failed builds.</span></span></label>
     {% for key, id, label, value, help in [
-         ('ai_model', 'ai-model', 'Model', c.model, 'An Ollama model. ' ~ ai.default_model ~ ' (about 1 GB) suits this server; qwen2.5-coder:3b (about 2 GB) answers better but needs more memory.'),
-         ('ai_memory', 'ai-memory', 'Memory to keep free for the model', c.memory, 'Counted next to the system reserve when fitting previews, e.g. 1536m for a 1.5b model, 2560m for 3b.'),
+         ('ai_model', 'ai-model', 'Model', c.model, 'An Ollama model. ' ~ ai.default_model ~ ' (about 1 GB) suits this server; qwen2.5-coder:3b (about 2 GB) answers better but needs Memory per build of at least 3g.'),
          ('ai_url', 'ai-url', 'Ollama address', c.url, 'The ollama service of this server: http://ollama:11434.')] %}
     <div class="text-sm">
       <label for="{{ id }}" class="font-medium">{{ label }}</label>
@@ -408,9 +407,7 @@
       <p class="mt-1 text-xs text-gray-500">{{ help }}</p>
     </div>
     {% endfor %}
-    {% if ai.fits_off is not none and ai.fits_on is not none %}
-    <p class="rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-600" data-ai="fits">Previews that fit at once: <b>{{ ai.fits_off }}</b> with the assistant off, <b>{{ ai.fits_on }}</b> with it on.</p>
-    {% endif %}
+    <p class="rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-600" data-ai="memory">The assistant takes no memory from previews: it borrows the memory set aside for a build. It answers only when no build is running, frees the model right after each answer, and a new build waits for an answer in progress (about a minute).</p>
     <div class="flex items-center gap-3 border-t border-gray-200 pt-4">
       <button class="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">Save</button>
     </div>

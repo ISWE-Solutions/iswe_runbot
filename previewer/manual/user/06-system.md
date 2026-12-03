@@ -199,18 +199,17 @@ The **AI assistant** tab switches on a small AI model that runs on the Previewer
 
 | Field | What it does |
 | --- | --- |
-| **Model** | Which model to use. `qwen2.5-coder:1.5b` (about 1 GB) suits this server. `qwen2.5-coder:3b` (about 2 GB) gives better answers but needs more memory and is slower. After changing it, press **Download model** again. |
-| **Memory to keep free for the model** | While the assistant is on, this much memory is set aside when the Previewer works out how many previews can run at once, so loading the model never squeezes previews. The tab shows how many previews fit with the assistant off and on. Use 1536m for a 1.5b model, 2560m for a 3b one. |
+| **Model** | Which model to use. `qwen2.5-coder:1.5b` (about 1 GB) suits this server. `qwen2.5-coder:3b` (about 2 GB) gives better answers but is slower and needs **Memory per build** of at least 3g. After changing it, press **Download model** again. |
 | **Ollama address** | Where the model server listens: `http://ollama:11434`, the `ollama` service next to the Previewer. Change it only to use another Ollama server. |
 
 How it behaves:
 
-- The model is loaded when someone asks a question and freed after five idle minutes; **In memory now** shows whether it is loaded.
+- The assistant takes **no memory from previews**. It borrows the memory set aside for a build: it answers only when no build is running (otherwise it asks you to try again when the build has finished), the model is loaded for each answer and freed straight after, and a build that starts meanwhile waits for the answer to finish (about a minute). **In memory now** shows whether it is answering.
 - One question at a time. A second person asking at the same moment is told to try again in a minute.
 - An answer takes about 30–60 seconds on this server.
 - Answers are suggestions from a small model and can be wrong. The build page says so under each answer.
 
-To switch the assistant off, untick **Switch on the AI assistant** and **Save**: the button disappears and the memory goes back to previews. The downloaded model stays on disk for next time.
+To switch the assistant off, untick **Switch on the AI assistant** and **Save**: the button disappears. The downloaded model stays on disk for next time.
 
 ## Recent jobs
 

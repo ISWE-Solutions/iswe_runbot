@@ -123,16 +123,16 @@ services:
       app:
         condition: service_healthy
 
-  # Optional AI assistant (System > AI assistant): a local model explains failed builds. Idle it
-  # uses little memory; a model loads for an answer and is freed after OLLAMA_KEEP_ALIVE. Control
-  # network only: previews cannot reach it. Models live under DATA_DIR/ollama.
+  # Optional AI assistant (System > AI assistant): a local model explains failed builds. It borrows
+  # the memory set aside for a build: it answers only between builds and unloads the model right
+  # after each answer. Control network only: previews cannot reach it. Models under DATA_DIR/ollama.
   ollama:
     image: ollama/ollama:0.40.15
     restart: unless-stopped
     logging: *logging
     mem_limit: ${AI_MEMORY_LIMIT:-3g}
     environment:
-      OLLAMA_KEEP_ALIVE: 5m
+      OLLAMA_KEEP_ALIVE: "0"
       OLLAMA_MAX_LOADED_MODELS: "1"
       OLLAMA_NUM_PARALLEL: "1"
     volumes:

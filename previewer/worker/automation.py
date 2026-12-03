@@ -11,7 +11,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from .. import ai, appsettings, capacity, jobs
+from .. import appsettings, capacity, jobs
 from ..config import get_settings
 from ..db import session_scope
 from ..models import Branch, Build, Job, Project, utcnow
@@ -185,10 +185,9 @@ def running_limit() -> int:
         build_mem = appsettings.get(s, "build_memory_limit")
         builds = appsettings.get_int(s, "max_concurrent_builds")
         overcommit = float(appsettings.get(s, "memory_overcommit") or 1)
-        reserved = ai.reserved_memory(s)  # the system's reserve, plus the AI model's when it is on
     return capacity.effective_limit(
         max(1, setting), host_memory(), preview_mem=preview_mem, builds=max(1, builds),
-        build_mem=build_mem, reserved=reserved, overcommit=overcommit,
+        build_mem=build_mem, reserved=c.reserved_memory, overcommit=overcommit,
         maxconn=c.odoo_db_maxconn, max_connections=_cached("conn", pg.max_connections))
 
 

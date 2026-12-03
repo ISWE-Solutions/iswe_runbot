@@ -12,7 +12,7 @@ import time
 
 from sqlalchemy import select, update
 
-from .. import appsettings, jobs
+from .. import ai, appsettings, jobs
 from ..config import get_settings
 from ..db import SessionLocal, session_scope
 from ..models import Build, Job, SchedulerState, utcnow
@@ -79,10 +79,22 @@ class Worker:
         except Exception:  # noqa: BLE001 — never block the queue on a failed check
             return False
 
+    def _ai_answering(self) -> bool:
+        """True while the AI assistant's model is loaded: it uses the memory set aside for a build."""
+        try:
+            with session_scope() as s:
+                c = ai.config(s)
+            return c.enabled and ai.model_loaded(c)
+        except Exception:  # noqa: BLE001 — never block the queue on a failed check
+            return False
+
     def loop(self, types: tuple[str, ...], name: str) -> None:
         while not self.stop_event.is_set():
             if "build" in types and self._disk_low():
                 self.stop_event.wait(30)
+                continue
+            if "build" in types and self._ai_answering():
+                self.stop_event.wait(10)  # the model borrows a build's memory for about a minute
                 continue
             s = SessionLocal()
             try:

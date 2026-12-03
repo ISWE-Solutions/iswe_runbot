@@ -155,9 +155,10 @@ Dashboard: http://preview.localhost (browsers and curl resolve `*.localhost` to 
   `scripts/publish-wiki.sh` after pushing to update the GitHub wiki. The Help link on each page
   comes from `covers` (`manual.help_for`). New screen, field or behaviour = update the manual in the same change.
 - AI assistant (`ai.py`): off until `ai_enabled`; compose service `ollama` (control network only, models in
-  DATA_DIR/ollama, dev: `--profile ai`). While on, `ai_memory` is added to the reserve wherever previews are fitted
-  (`ai.reserved_memory`). Explain this failure = `POST /builds/{id}/explain`: diagnosis + error summary + log tail ->
-  `ai.ask` (one at a time, AIBusy otherwise), answer cached in DATA_DIR/ai/build-<id>.json. Model output is untrusted:
+  DATA_DIR/ollama, dev: `--profile ai`). It borrows the build slot's memory, never the previews': answers only when no
+  build is `building` (`ai.check_build_slot`), `keep_alive: 0` unloads the model after each answer, and the worker's
+  build loop waits while `ai.model_loaded`. Explain this failure = `POST /builds/{id}/explain`: diagnosis + error
+  summary + log tail -> `ai.ask` (one at a time, AIBusy otherwise), answer cached in DATA_DIR/ai/build-<id>.json. Model output is untrusted:
   render it only through `routes/builds._answer_html` (HTML outside code escaped).
 - Build status values: queued, building, running, sleeping, failed, stopped, removed.
 - Python 3.12, SQLAlchemy 2.0 style (`select()`), type hints, small modules, no comments

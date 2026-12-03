@@ -201,6 +201,7 @@ def explain(build_id: int, request: Request, s: Session = Depends(get_db), user:
             findings=findings_for(build), error_summary=build.error_summary or "", plan=plan[:1500],
             log_tail=tail)
         try:
+            ai.check_build_slot(s)
             saved = ai.save_explanation(build.id, c.model, ai.ask(c, prompt))
             ctx["answer"] = {**saved, "html": _answer_html(saved["answer"])}
         except ai.AIError as e:
