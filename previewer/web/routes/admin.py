@@ -232,14 +232,15 @@ def update_user(uid: int, request: Request, active: str = Form(""),
 
 # ---------- system ----------
 
-SYSTEM_TABS = ("previews", "queue", "tasks", "templates", "settings", "alerts", "sign-in", "mail", "jobs")
+SYSTEM_TABS = ("previews", "queue", "tasks", "templates", "settings", "alerts", "sign-in", "mail", "ai", "jobs")
 
 
 def _system_ctx(s: Session, errors: dict | None = None, form_values: dict | None = None, *,
                 tab: str = "previews", page: int = 1, jtype: str = "", jstatus: str = "",
                 signin_errors: dict | None = None, signin_form: dict | None = None,
                 mail_errors: dict | None = None, mail_form: dict | None = None,
-                alert_errors: dict | None = None, alert_form: dict | None = None) -> dict:
+                alert_errors: dict | None = None, alert_form: dict | None = None,
+                ai_errors: dict | None = None, ai_form: dict | None = None) -> dict:
     from datetime import datetime, timezone
     builds = dict(s.execute(select(Build.status, func.count()).group_by(Build.status)).all())
     queue = s.scalars(select(Job).where(Job.status.in_(("queued", "running"))).order_by(Job.id)).all()
@@ -288,6 +289,8 @@ def _system_ctx(s: Session, errors: dict | None = None, form_values: dict | None
         "mail_errors": mail_errors or {}, "mail_form": mail_form or {},
         "alerts": system_view.alert_channels(s) if tab == "alerts" else {},
         "alert_errors": alert_errors or {}, "alert_form": alert_form or {},
+        "ai": system_view.ai_view(s) if tab == "ai" else {},
+        "ai_errors": ai_errors or {}, "ai_form": ai_form or {},
     }
 
 
@@ -412,3 +415,46 @@ def test_alert_channel(channel: str, request: Request, s: Session = Depends(get_
     if result:
         return f'<p class="text-sm text-red-700" role="alert">{escape(result)}</p>'
     return '<p class="text-sm text-green-700">✓ Sent. Check the channel.</p>'
+
+
+@router.post("/system/ai")
+async def save_ai(request: Request, s: Session = Depends(get_db), user: User = Depends(current_user)):
+    form = await request.form()
+    errors = system_view.save_ai(s, form)
+    if errors:
+        s.rollback()
+        typed = {k: str(form.get(k) or "") for k in ("ai_url", "ai_model", "ai_memory")}
+        flash(request, "AI assistant not saved: check the highlighted fields.", "error")
+        return render(request, "admin_system.html",
+                      _system_ctx(s, tab="ai", ai_errors=errors, ai_form=typed), status_code=400)
+    s.commit()
+    on = appsettings.get(s, "ai_enabled") == "1"
+    flash(request, "AI assistant saved and switched on: failed builds show Explain this failure."
+          if on else "AI assistant saved; it is off.", "success" if on else "info")
+    return RedirectResponse("/admin/system?tab=ai", status_code=303)
+
+
+@router.post("/system/ai/pull", response_class=HTMLResponse)
+def ai_pull(request: Request, s: Session = Depends(get_db), user: User = Depends(current_user)):
+    from ... import ai
+    c = ai.config(s)
+    if not ai.status(c)["reachable"]:
+        return '<p class="text-sm text-red-700" role="alert">Ollama is not reachable, so nothing can be downloaded.</p>'
+    ai.start_pull(c)
+    return ai_status_fragment(request, s, user)
+
+
+@router.get("/system/ai/status", response_class=HTMLResponse)
+def ai_status_fragment(request: Request, s: Session = Depends(get_db), user: User = Depends(current_user)):
+    return render(request, "_ai_status.html", {"ai": system_view.ai_view(s)})
+
+
+@router.post("/system/ai/test", response_class=HTMLResponse)
+def ai_test(request: Request, s: Session = Depends(get_db), user: User = Depends(current_user)):
+    from ... import ai
+    try:
+        answer = ai.ask(ai.config(s), "In one short sentence, what is Odoo?",
+                        system="You answer in one short sentence.", max_tokens=60)
+    except ai.AIError as e:
+        return f'<p class="text-sm text-red-700" role="alert">{escape(str(e))}</p>'
+    return f'<p class="text-sm text-green-700">✓ The model answered: “{escape(answer[:300])}”</p>'

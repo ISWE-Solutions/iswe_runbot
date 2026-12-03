@@ -1,0 +1,224 @@
+"""Optional AI assistant: a local Ollama model explains failed builds (System > AI assistant).
+
+Off until `ai_enabled`. Ollama runs as the compose service `ollama` on the control network only
+(previews cannot reach it); the model is downloaded once from System and kept under
+DATA_DIR/ollama. While enabled, `ai_memory` is kept free when fitting previews into the host
+(reserve_bytes), so loading the model never squeezes previews. One question at a time: a second
+gets AIBusy instead of doubling the CPU and memory load. Answers are suggestions, shown as such."""
+import json
+import re
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import httpx
+from sqlalchemy.orm import Session
+
+from . import appsettings
+from .capacity import parse_memory
+from .config import get_settings
+
+DEFAULT_URL = "http://ollama:11434"
+DEFAULT_MODEL = "qwen2.5-coder:1.5b"
+DEFAULT_MEMORY = "1536m"
+ANSWER_TIMEOUT = 240
+LOG_TAIL_CHARS = 7000
+MODEL_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]*(:[a-z0-9._-]+)?$")
+
+SYSTEM_PROMPT = (
+    "You help developers at ISWE Solutions fix a failed build of custom Odoo modules in the Previewer, "
+    "which installs a Git branch's modules into a fresh Odoo database. Answer in short Markdown with "
+    "three headings: 'What went wrong' (one or two sentences), 'Where' (module, file and line, only "
+    "if the log shows them), 'How to fix it' (concrete steps; a short code or XML snippet if it helps). "
+    "Use only facts from the build details below; never invent file names, fields or modules. "
+    "If the cause is unclear, say so and say what to look at in the log."
+)
+
+
+class AIError(Exception):
+    pass
+
+
+class AIBusy(AIError):
+    pass
+
+
+@dataclass
+class Config:
+    enabled: bool
+    url: str
+    model: str
+    memory: str
+
+
+def config(s: Session) -> Config:
+    return Config(enabled=appsettings.get(s, "ai_enabled") == "1",
+                  url=(appsettings.get(s, "ai_url") or DEFAULT_URL).rstrip("/"),
+                  model=appsettings.get(s, "ai_model") or DEFAULT_MODEL,
+                  memory=appsettings.get(s, "ai_memory") or DEFAULT_MEMORY)
+
+
+def reserve_bytes(s: Session) -> int:
+    """Memory to keep free for the model when fitting previews (0 while the assistant is off)."""
+    c = config(s)
+    if not c.enabled:
+        return 0
+    try:
+        return parse_memory(c.memory)
+    except ValueError:
+        return parse_memory(DEFAULT_MEMORY)
+
+
+def reserved_memory(s: Session) -> str:
+    """The system reserve plus the model's, as a byte count capacity.effective_limit accepts."""
+    return str(parse_memory(get_settings().reserved_memory) + reserve_bytes(s))
+
+
+# --- Ollama -------------------------------------------------------------------------------
+
+def _get(c: Config, path: str, timeout: float = 5) -> dict:
+    r = httpx.get(f"{c.url}{path}", timeout=timeout)
+    r.raise_for_status()
+    return r.json()
+
+
+def status(c: Config) -> dict:
+    """What System > AI assistant shows: Ollama reachable, the model downloaded and/or loaded."""
+    out = {"reachable": False, "version": "", "downloaded": False, "size_gb": None, "loaded_gb": None,
+           "error": ""}
+    try:
+        out["version"] = _get(c, "/api/version").get("version", "")
+        out["reachable"] = True
+        for m in _get(c, "/api/tags").get("models") or []:
+            if m.get("name") == c.model or m.get("model") == c.model:
+                out["downloaded"], out["size_gb"] = True, round((m.get("size") or 0) / 1e9, 2)
+        for m in _get(c, "/api/ps").get("models") or []:
+            if m.get("name") == c.model or m.get("model") == c.model:
+                out["loaded_gb"] = round((m.get("size") or 0) / 1e9, 2)
+    except (httpx.HTTPError, ValueError) as e:
+        out["error"] = f"Cannot reach Ollama at {c.url} ({type(e).__name__})"
+    return out
+
+
+def _progress_file() -> Path:
+    return get_settings().data_dir / "ai" / "pull.json"
+
+
+def pull_progress() -> dict:
+    try:
+        return json.loads(_progress_file().read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_progress(**kw) -> None:
+    p = _progress_file()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({**kw, "at": time.time()}))
+
+
+_pull_lock = threading.Lock()
+
+
+def start_pull(c: Config) -> bool:
+    """Download the model in a background thread (about 1 GB); False if one is already running."""
+    if not _pull_lock.acquire(blocking=False):
+        return False
+    _write_progress(model=c.model, state="downloading", completed=0, total=0, error="")
+    threading.Thread(target=_pull, args=(c,), daemon=True, name="ai-pull").start()
+    return True
+
+
+def _pull(c: Config) -> None:
+    try:
+        with httpx.stream("POST", f"{c.url}/api/pull", json={"model": c.model, "stream": True},
+                          timeout=httpx.Timeout(30, read=600)) as r:
+            r.raise_for_status()
+            done = total = 0
+            last = 0.0
+            for line in r.iter_lines():
+                if not line:
+                    continue
+                msg = json.loads(line)
+                if msg.get("error"):
+                    raise AIError(msg["error"])
+                total = msg.get("total") or total
+                done = msg.get("completed") or done
+                if time.monotonic() - last > 1:
+                    _write_progress(model=c.model, state="downloading", completed=done, total=total, error="")
+                    last = time.monotonic()
+        _write_progress(model=c.model, state="done", completed=total, total=total, error="")
+    except (httpx.HTTPError, ValueError, AIError) as e:
+        _write_progress(model=c.model, state="failed", completed=0, total=0,
+                        error=str(e)[:300] or type(e).__name__)
+    finally:
+        _pull_lock.release()
+
+
+_ask_lock = threading.Lock()
+
+
+def ask(c: Config, prompt: str, *, system: str = SYSTEM_PROMPT, max_tokens: int = 700) -> str:
+    """The model's answer to one question. AIBusy while another question is being answered."""
+    if not _ask_lock.acquire(blocking=False):
+        raise AIBusy("The assistant is answering another question; try again in a minute.")
+    try:
+        r = httpx.post(f"{c.url}/api/generate", timeout=httpx.Timeout(10, read=ANSWER_TIMEOUT), json={
+            "model": c.model, "system": system, "prompt": prompt, "stream": False,
+            "options": {"temperature": 0.2, "num_ctx": 8192, "num_predict": max_tokens}})
+        if r.status_code == 404:
+            raise AIError(f"The model {c.model} is not downloaded yet (System > AI assistant > Download model).")
+        r.raise_for_status()
+        answer = (r.json().get("response") or "").strip()
+        if not answer:
+            raise AIError("The model gave an empty answer; try again.")
+        return answer
+    except httpx.TimeoutException:
+        raise AIError(f"No answer within {ANSWER_TIMEOUT} s; the server may be busy. Try again later.") from None
+    except httpx.HTTPError as e:
+        raise AIError(f"Cannot reach Ollama at {c.url} ({type(e).__name__}).") from None
+    finally:
+        _ask_lock.release()
+
+
+# --- Explain this failure -----------------------------------------------------------------
+
+def build_prompt(*, project: str, branch: str, version: str, edition: str, commit: str,
+                 findings: list[dict], error_summary: str, plan: str, log_tail: str) -> str:
+    parts = [f"Project {project}, branch {branch}, Odoo {version} {edition}, commit {commit[:7]}."]
+    if plan:
+        parts.append(f"Install plan: {plan}")
+    if findings:
+        lines = []
+        for f in findings[:5]:
+            where = ":".join(str(x) for x in (f.get("file"), f.get("line")) if x)
+            module = f" (module {f['module']})" if f.get("module") else ""
+            hint = f" Hint: {f['hint']}" if f.get("hint") else ""
+            message = (f.get("message") or "").strip()[:600]
+            lines.append(f"- {f.get('title', '')}{f' in {where}' if where else ''}{module}: {message}{hint}")
+        parts.append("The Previewer's own diagnosis:\n" + "\n".join(lines))
+    if error_summary:
+        parts.append("Error summary:\n" + error_summary.strip()[:1500])
+    parts.append("End of the build log:\n```\n" + log_tail[-LOG_TAIL_CHARS:] + "\n```")
+    parts.append("Explain the failure and how to fix it.")
+    return "\n\n".join(parts)
+
+
+def _cache(build_id: int) -> Path:
+    return get_settings().data_dir / "ai" / f"build-{build_id}.json"
+
+
+def cached_explanation(build_id: int) -> dict | None:
+    try:
+        return json.loads(_cache(build_id).read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def save_explanation(build_id: int, model: str, answer: str) -> dict:
+    data = {"model": model, "answer": answer, "at": time.time()}
+    p = _cache(build_id)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(data))
+    return data

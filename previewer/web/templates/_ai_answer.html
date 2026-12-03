@@ -1,0 +1,16 @@
+{# Explain this failure: the AI model's answer (or why there is none). Replaces #ai-explain. #}
+<div id="ai-explain" class="ai-card" data-ai="answer">
+  <div class="flex flex-wrap items-center gap-2">
+    <h3 class="text-sm font-semibold"><i class="bi bi-stars"></i> AI suggestion</h3>
+    {% if answer %}<span class="text-xs text-gray-500">{{ answer.model }}</span>{% endif %}
+    <button type="button" class="ml-auto rounded-md border border-gray-300 bg-white px-3 py-1 text-xs font-medium hover:bg-gray-50"
+            hx-post="/builds/{{ build.id }}/explain" hx-target="#ai-explain" hx-swap="outerHTML">{{ 'Ask again' if answer else 'Explain this failure' }}</button>
+  </div>
+  {% if error %}<p class="mt-2 text-sm text-red-700" role="alert">{{ error }}</p>{% endif %}
+  {% if answer %}
+  <div class="manual-body ai-answer">{{ answer.html }}</div>
+  <p class="mt-3 text-xs text-gray-500">Written by a small AI model from this build's log and diagnosis. It can be wrong: check it against the log before changing code.</p>
+  {% elif not error %}
+  <p class="mt-1 text-sm text-gray-600">Ask the AI assistant to explain this failure and suggest a fix. It reads the diagnosis above and the end of the log; an answer takes up to a minute.</p>
+  {% endif %}
+</div>

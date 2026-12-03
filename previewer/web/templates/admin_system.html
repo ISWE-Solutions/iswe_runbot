@@ -54,7 +54,7 @@
 <div class="mt-6">
 {{ tabs([('previews', 'Previews', previews|length), ('queue', 'Build queue', queue|length),
          ('tasks', 'Scheduled tasks', failed_tasks or none, 'alert'), ('templates', 'Base databases', templates|length),
-         ('settings', 'Settings'), ('alerts', 'Alerts'), ('sign-in', 'Sign-in'), ('mail', 'Mail'), ('jobs', 'Recent jobs')], tab, '/admin/system', 'System sections') }}
+         ('settings', 'Settings'), ('alerts', 'Alerts'), ('sign-in', 'Sign-in'), ('mail', 'Mail'), ('ai', 'AI assistant'), ('jobs', 'Recent jobs')], tab, '/admin/system', 'System sections') }}
 </div>
 
 {% if tab == 'previews' %}
@@ -379,6 +379,46 @@
     </div>
     <div id="mail-test-result" aria-live="polite"></div>
   </form>
+</div>
+
+{% elif tab == 'ai' %}
+{% set input = "mt-1 block w-full rounded-md border px-3 py-1.5 text-sm" %}
+{% set c = ai.config %}
+<p class="mb-4 text-sm text-gray-600">A small AI model running on this server explains failed builds: an <b>Explain this failure</b> button on the build page's <b>Why it failed</b> tab. Its answers are suggestions and can be wrong.</p>
+<div class="grid gap-6 lg:grid-cols-2">
+  <form method="post" action="/admin/system/ai" class="{{ card }} min-w-0 space-y-4 self-start" data-ai="settings">
+    {{ csrf() }}
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-base font-semibold">AI assistant</h2>
+      {% if c.enabled %}<span class="inline-flex rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-800" data-status="ai">On</span>
+      {% else %}<span class="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700" data-status="ai">Off</span>{% endif %}
+    </div>
+    <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="ai_enabled" class="mt-1" {% if c.enabled %}checked{% endif %}>
+      <span><span class="font-medium">Switch on the AI assistant</span>
+        <span class="block text-xs text-gray-500">Shows Explain this failure on failed builds, and keeps the model's memory free when fitting previews.</span></span></label>
+    {% for key, id, label, value, help in [
+         ('ai_model', 'ai-model', 'Model', c.model, 'An Ollama model. ' ~ ai.default_model ~ ' (about 1 GB) suits this server; qwen2.5-coder:3b (about 2 GB) answers better but needs more memory.'),
+         ('ai_memory', 'ai-memory', 'Memory to keep free for the model', c.memory, 'Counted next to the system reserve when fitting previews, e.g. 1536m for a 1.5b model, 2560m for 3b.'),
+         ('ai_url', 'ai-url', 'Ollama address', c.url, 'The ollama service of this server: http://ollama:11434.')] %}
+    <div class="text-sm">
+      <label for="{{ id }}" class="font-medium">{{ label }}</label>
+      <input id="{{ id }}" name="{{ key }}" value="{{ ai_form.get(key, value) }}" autocomplete="off" spellcheck="false"
+             class="{{ input }} font-mono {{ 'border-red-400' if ai_errors.get(key) else 'border-gray-300' }}">
+      {% if ai_errors.get(key) %}<p class="mt-1 text-xs text-red-700" data-field-error>{{ ai_errors[key] }}</p>{% endif %}
+      <p class="mt-1 text-xs text-gray-500">{{ help }}</p>
+    </div>
+    {% endfor %}
+    {% if ai.fits_off is not none and ai.fits_on is not none %}
+    <p class="rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-600" data-ai="fits">Previews that fit at once: <b>{{ ai.fits_off }}</b> with the assistant off, <b>{{ ai.fits_on }}</b> with it on.</p>
+    {% endif %}
+    <div class="flex items-center gap-3 border-t border-gray-200 pt-4">
+      <button class="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">Save</button>
+    </div>
+  </form>
+  <div class="{{ card }} min-w-0 space-y-3 self-start">
+    <h2 class="text-base font-semibold">Status</h2>
+    {% include "_ai_status.html" %}
+  </div>
 </div>
 
 {% elif tab == 'jobs' %}

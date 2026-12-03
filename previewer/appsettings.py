@@ -52,6 +52,11 @@ def defaults() -> dict[str, str]:
         "smtp_username": "",
         "smtp_password_enc": "",
         "smtp_from": "",
+        # AI assistant (System > AI assistant, ai.py): a local Ollama model explains failed builds
+        "ai_enabled": "0",
+        "ai_url": "http://ollama:11434",
+        "ai_model": "qwen2.5-coder:1.5b",
+        "ai_memory": "1536m",
     }
 
 

@@ -23,3 +23,6 @@ services:
         source: ${DATA_DIR:-/srv/previewer}
         target: ${DATA_DIR:-/srv/previewer}
         bind: { create_host_path: true }
+  # The AI model server is a 3.4 GB image: locally it starts only with `--profile ai`
+  ollama:
+    profiles: ["ai"]

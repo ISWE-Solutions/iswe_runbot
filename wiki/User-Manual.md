@@ -546,6 +546,16 @@ The build log, streamed live while the build runs. **Follow output** keeps it sc
 
 The branch, full commit, Odoo version and Docker image, database, container, preview address, when it was queued, started and finished (and how long it took), the last visit, the dependencies fetched with their commits, and the **Error summary** of a failed build.
 
+<a id="explain-this-failure"></a>
+
+## Explain this failure
+
+_For: Developers, Testers_
+
+When the AI assistant is switched on ([System > AI assistant](#ai-assistant)), the bottom of a failed build's **Why it failed** tab has an **AI suggestion** box with **Explain this failure**. Press it to have the AI model read this build's diagnosis and the end of its log and answer, in plain words, **What went wrong**, **Where** and **How to fix it**. It takes up to a minute; the button spins meanwhile.
+
+The answer is kept with the build, so everyone who opens the build sees it; **Ask again** asks for a fresh one. Treat it as a suggestion from a small model: check it against the log before you change code. If the assistant is busy with another question, you are asked to try again in a minute.
+
 <a id="python-packages-your-modules-need"></a>
 
 ## Python packages your modules need
@@ -1042,6 +1052,31 @@ Press **Save mail settings**.
 ### Send test email
 
 Under **Send a test email**, enter an address in **Send to** and press **Send test email**. It sends one message with the saved settings, so save first. The result shows below: success, or a plain explanation of what went wrong (wrong password, server unreachable and so on).
+
+<a id="ai-assistant"></a>
+
+## AI assistant
+
+The **AI assistant** tab switches on a small AI model that runs on the Previewer's own server and explains failed builds. Nothing leaves the server: the model reads the build's diagnosis and the end of its log, and answers on the build page.
+
+1. Tick **Switch on the AI assistant** and press **Save**. Failed builds now show **Explain this failure** at the bottom of their **Why it failed** tab ([Explain this failure](#explain-this-failure)).
+2. Under **Status**, **Ollama** should say **Reachable** (Ollama is the program that runs the model). If the model is **not downloaded**, press **Download model**: about 1 GB, a few minutes. A progress bar shows how far it is, and you can leave the page.
+3. Press **Try it**: the model answers a one-line question. The first answer after a while takes longer, because the model has to load.
+
+| Field | What it does |
+| --- | --- |
+| **Model** | Which model to use. `qwen2.5-coder:1.5b` (about 1 GB) suits this server. `qwen2.5-coder:3b` (about 2 GB) gives better answers but needs more memory and is slower. After changing it, press **Download model** again. |
+| **Memory to keep free for the model** | While the assistant is on, this much memory is set aside when the Previewer works out how many previews can run at once, so loading the model never squeezes previews. The tab shows how many previews fit with the assistant off and on. Use 1536m for a 1.5b model, 2560m for a 3b one. |
+| **Ollama address** | Where the model server listens: `http://ollama:11434`, the `ollama` service next to the Previewer. Change it only to use another Ollama server. |
+
+How it behaves:
+
+- The model is loaded when someone asks a question and freed after five idle minutes; **In memory now** shows whether it is loaded.
+- One question at a time. A second person asking at the same moment is told to try again in a minute.
+- An answer takes about 30–60 seconds on this server.
+- Answers are suggestions from a small model and can be wrong. The build page says so under each answer.
+
+To switch the assistant off, untick **Switch on the AI assistant** and **Save**: the button disappears and the memory goes back to previews. The downloaded model stays on disk for next time.
 
 <a id="recent-jobs"></a>
 

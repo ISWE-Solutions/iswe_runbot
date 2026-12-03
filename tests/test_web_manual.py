@@ -20,6 +20,7 @@ NOT_SCREENS = {
     "/auth/microsoft", "/auth/microsoft/callback",
     "/board/rows", "/builds/{build_id}/log", "/builds/{build_id}/log/download", "/combos/part-row",
     "/projects/{pid}/branches", "/projects/{pid}/modules/available", "/projects/{pid}/modules/checkboxes",
+    "/admin/system/ai/status",
 }
 
 

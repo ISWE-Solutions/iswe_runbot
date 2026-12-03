@@ -24,6 +24,7 @@ previewer/
   gitmirror.py     bare mirrors under DATA_DIR/repos, export commits    (worker only)
   mailer.py        outgoing email over SMTP (System > Mail): config(), ready(), send() -> MailError
   alerts.py        build alerts (System > Alerts): Slack, Teams, Discord, Google Chat, JSON webhook, email
+  ai.py            optional AI assistant (System > AI assistant): local Ollama model explains failed builds
   cli.py           python -m previewer.cli seed | create-user
   manual/          the Manuals library at /manual: user/NN-slug.md (User manual), getting-started.md, training.md
   web/             FastAPI app (main.py), routes, Jinja + HTMX templates, Tailwind
@@ -153,6 +154,11 @@ Dashboard: http://preview.localhost (browsers and curl resolve `*.localhost` to 
   editing the manual run `docker compose exec app python -m previewer.cli manual-wiki`, and
   `scripts/publish-wiki.sh` after pushing to update the GitHub wiki. The Help link on each page
   comes from `covers` (`manual.help_for`). New screen, field or behaviour = update the manual in the same change.
+- AI assistant (`ai.py`): off until `ai_enabled`; compose service `ollama` (control network only, models in
+  DATA_DIR/ollama, dev: `--profile ai`). While on, `ai_memory` is added to the reserve wherever previews are fitted
+  (`ai.reserved_memory`). Explain this failure = `POST /builds/{id}/explain`: diagnosis + error summary + log tail ->
+  `ai.ask` (one at a time, AIBusy otherwise), answer cached in DATA_DIR/ai/build-<id>.json. Model output is untrusted:
+  render it only through `routes/builds._answer_html` (HTML outside code escaped).
 - Build status values: queued, building, running, sleeping, failed, stopped, removed.
 - Python 3.12, SQLAlchemy 2.0 style (`select()`), type hints, small modules, no comments
   that restate the code.

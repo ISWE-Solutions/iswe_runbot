@@ -6,7 +6,7 @@ import time
 
 from sqlalchemy.orm import Session
 
-from .. import appsettings, capacity
+from .. import ai, appsettings, capacity
 from ..config import get_settings
 from ..db import SessionLocal
 
@@ -244,6 +244,50 @@ def save_mail(s: Session, form) -> dict[str, str]:
     return {}
 
 
+def ai_view(s: Session) -> dict:
+    """System > AI assistant: the settings, Ollama's status and the model download's progress."""
+    c = ai.config(s)
+    current = {k: appsettings.get(s, k) for k in appsettings.defaults()}
+    fits = {}
+    for on in ("0", "1"):
+        v = {**current, "ai_enabled": on}
+        try:
+            reserve = capacity.parse_memory(get_settings().reserved_memory) + (
+                capacity.parse_memory(c.memory) if on == "1" else 0)
+            fits[on] = capacity.effective_limit(
+                max(1, int(v["max_running_previews"])), host_memory(), preview_mem=v["preview_memory_limit"],
+                builds=max(1, int(v["max_concurrent_builds"])), build_mem=v["build_memory_limit"],
+                reserved=str(reserve), overcommit=float(v.get("memory_overcommit") or 1))
+        except (ValueError, TypeError):
+            fits[on] = None
+    return {"config": c, "status": ai.status(c), "pull": ai.pull_progress(),
+            "default_model": ai.DEFAULT_MODEL, "default_memory": ai.DEFAULT_MEMORY,
+            "fits_off": fits["0"], "fits_on": fits["1"]}
+
+
+def save_ai(s: Session, form) -> dict[str, str]:
+    """Validate and store the System > AI assistant form; returns {field: error}."""
+    url = (form.get("ai_url") or "").strip().rstrip("/") or ai.DEFAULT_URL
+    model = (form.get("ai_model") or "").strip() or ai.DEFAULT_MODEL
+    memory = (form.get("ai_memory") or "").strip() or ai.DEFAULT_MEMORY
+    errors = {}
+    if not re.match(r"^https?://[^\s/]+(:\d+)?$", url):
+        errors["ai_url"] = "Like http://ollama:11434 (scheme, host and port only)"
+    if not ai.MODEL_RE.match(model):
+        errors["ai_model"] = "An Ollama model name, like qwen2.5-coder:1.5b"
+    try:
+        if not 256 * 1024**2 <= capacity.parse_memory(memory) <= 16 * 1024**3:
+            errors["ai_memory"] = "Between 256m and 16g"
+    except ValueError:
+        errors["ai_memory"] = "Like 1536m or 2g"
+    enabled = "1" if form.get("ai_enabled") in ("on", "1", "true") else "0"
+    if errors:
+        return errors
+    for key, value in (("ai_enabled", enabled), ("ai_url", url), ("ai_model", model), ("ai_memory", memory)):
+        appsettings.put(s, key, value)
+    return {}
+
+
 def alert_channels(s: Session) -> dict:
     """System > Alerts: per webhook channel whether a URL is saved (never the URL), plus the
     email recipients and whether the mail server is ready."""
@@ -297,22 +341,26 @@ def running_cap(s: Session, v: dict[str, str]) -> int:
         return capacity.effective_limit(
             max(1, int(v["max_running_previews"])), host_memory(), preview_mem=v["preview_memory_limit"],
             builds=max(1, int(v["max_concurrent_builds"])), build_mem=v["build_memory_limit"],
-            reserved=c.reserved_memory, overcommit=float(v.get("memory_overcommit") or 1),
+            reserved=ai.reserved_memory(s), overcommit=float(v.get("memory_overcommit") or 1),
             maxconn=c.odoo_db_maxconn, max_connections=max_conn)
     except ValueError:
         return int(v["max_running_previews"])
 
 
 def capacity_problem(v: dict[str, str]) -> str | None:
-    """Why these limits do not fit the Docker host's memory, or None."""
+    """Why these limits do not fit the Docker host's memory (next to the system reserve and, while
+    the AI assistant is on, its model), or None."""
     total = host_memory()
     if not total:
         return None
+    reserved = capacity.parse_memory(get_settings().reserved_memory)
+    if v.get("ai_enabled") == "1":
+        reserved += capacity.parse_memory(v.get("ai_memory") or ai.DEFAULT_MEMORY)
     f = capacity.fit(total=total, previews=int(v["max_running_previews"]),
                      preview_mem=capacity.parse_memory(v["preview_memory_limit"]),
                      builds=int(v["max_concurrent_builds"]),
                      build_mem=capacity.parse_memory(v["build_memory_limit"]),
-                     reserved=capacity.parse_memory(get_settings().reserved_memory),
+                     reserved=reserved,
                      overcommit=float(v.get("memory_overcommit") or 1))
     if int(v["max_running_previews"]) <= f.max_previews:
         return None

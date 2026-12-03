@@ -123,6 +123,25 @@ services:
       app:
         condition: service_healthy
 
+  # Optional AI assistant (System > AI assistant): a local model explains failed builds. Idle it
+  # uses little memory; a model loads for an answer and is freed after OLLAMA_KEEP_ALIVE. Control
+  # network only: previews cannot reach it. Models live under DATA_DIR/ollama.
+  ollama:
+    image: ollama/ollama:0.40.15
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: ${AI_MEMORY_LIMIT:-3g}
+    environment:
+      OLLAMA_KEEP_ALIVE: 5m
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+    volumes:
+      - type: bind
+        source: ${DATA_DIR:-/srv/previewer}/ollama
+        target: /root/.ollama
+        bind: { create_host_path: true }
+    networks: [previewer]
+
 networks:
   # Control network: Traefik, socket-proxy, Postgres, app, worker. No preview joins it.
   previewer:

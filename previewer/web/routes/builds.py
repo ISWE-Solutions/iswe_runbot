@@ -1,16 +1,20 @@
+import html
+import re
 from pathlib import Path
 
+import markdown
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
-from markupsafe import escape
+from markupsafe import Markup, escape
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ... import jobs
+from ... import ai, jobs
 from ...config import get_settings
 from ...db import get_db
 from ...models import Build, Job, User, utcnow
 from ..deps import ACTIVE_STATUSES, current_user, flash, render
+from ..failure_view import findings_for
 from .branches import _done
 
 router = APIRouter()
@@ -64,6 +68,8 @@ def build_page(build_id: int, request: Request, tab: str = "", s: Session = Depe
         "build": build, "branch": build.branch, "project": build.branch.project,
         "start_offset": max(0, size - INITIAL_TAIL), "truncated": size > INITIAL_TAIL,
         "tab": tab if tab in tabs else default,
+        "ai_on": failed and ai.config(s).enabled,
+        "ai_answer": cached_answer(build) if failed else None,
     })
 
 
@@ -160,3 +166,49 @@ def delete_build(build_id: int, request: Request, s: Session = Depends(get_db),
     if request.headers.get("hx-request") or outcome == "building":
         return _done(request, branch, s)
     return RedirectResponse(f"/branches/{branch.id}", status_code=303)
+
+
+def _answer_html(text: str) -> Markup:
+    """The model's Markdown as HTML. Its text is untrusted: HTML outside code is escaped (code
+    blocks and spans are escaped by Markdown itself), so it can only ever show as text."""
+    parts = re.split(r"(```.*?```|`[^`\n]*`)", text, flags=re.S)
+    safe = "".join(p if i % 2 else html.escape(p, quote=False) for i, p in enumerate(parts))
+    return Markup(markdown.markdown(safe, extensions=["fenced_code", "tables", "sane_lists"]))
+
+
+@router.post("/builds/{build_id}/explain", response_class=HTMLResponse)
+def explain(build_id: int, request: Request, s: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Explain this failure: the build's diagnosis, error summary and the end of its log to the
+    local AI model (ai.py); the answer is kept next to the build until asked again."""
+    build = get_build(s, build_id)
+    c = ai.config(s)
+    ctx = {"build": build, "answer": None, "error": None}
+    if not c.enabled:
+        ctx["error"] = "The AI assistant is off. It can be switched on under System > AI assistant."
+    elif build.status != "failed":
+        ctx["error"] = "Only failed builds can be explained."
+    else:
+        path = log_file(build)
+        tail = ""
+        if path.exists():
+            with path.open("rb") as f:
+                f.seek(max(0, path.stat().st_size - 20_000))
+                tail = f.read().decode("utf-8", errors="replace")
+        plan = ", ".join((build.install_plan or {}).get("install") or [])
+        prompt = ai.build_prompt(
+            project=build.branch.project.name, branch=build.branch.name, version=build.odoo_version,
+            edition=build.branch.project.edition, commit=build.commit_sha or "",
+            findings=findings_for(build), error_summary=build.error_summary or "", plan=plan[:1500],
+            log_tail=tail)
+        try:
+            saved = ai.save_explanation(build.id, c.model, ai.ask(c, prompt))
+            ctx["answer"] = {**saved, "html": _answer_html(saved["answer"])}
+        except ai.AIError as e:
+            ctx["error"] = str(e)
+    return render(request, "_ai_answer.html", ctx)
+
+
+def cached_answer(build: Build) -> dict | None:
+    """The last explanation of a build, for the build page (None when there is none)."""
+    saved = ai.cached_explanation(build.id)
+    return {**saved, "html": _answer_html(saved["answer"])} if saved and saved.get("answer") else None

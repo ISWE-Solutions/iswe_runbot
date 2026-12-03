@@ -1,0 +1,32 @@
+{# System > AI assistant: Ollama's state and the model download; refreshes itself while downloading. #}
+{% set st, pull, c = ai.status, ai.pull, ai.config %}
+{% set downloading = pull.get('state') == 'downloading' and pull.get('model') == c.model %}
+<div id="ai-status" class="space-y-3 text-sm" {% if downloading %}hx-get="/admin/system/ai/status" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  <dl class="grid grid-cols-[9rem_1fr] gap-y-1.5">
+    <dt class="text-gray-500">Ollama</dt>
+    <dd data-ai-status="reachable">{% if st.reachable %}<span class="text-green-700">Reachable</span> <span class="text-gray-500">(version {{ st.version }})</span>{% else %}<span class="text-red-700">Not reachable</span> <span class="text-gray-500">{{ st.error }}</span>{% endif %}</dd>
+    <dt class="text-gray-500">Model</dt>
+    <dd data-ai-status="model"><code>{{ c.model }}</code> ·
+      {% if st.downloaded %}<span class="text-green-700">downloaded</span> ({{ st.size_gb }} GB){% elif downloading %}downloading…{% else %}<span class="text-amber-700">not downloaded</span>{% endif %}</dd>
+    <dt class="text-gray-500">In memory now</dt>
+    <dd>{% if st.loaded_gb %}{{ st.loaded_gb }} GB (freed after 5 idle minutes){% else %}no (loads for each answer){% endif %}</dd>
+  </dl>
+  {% if downloading %}
+    {% set pct = ((pull.completed / pull.total * 100) if pull.total else 0)|round|int %}
+    <div class="ai-progress" role="progressbar" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100"><span style="width: {{ pct }}%"></span></div>
+    <p class="text-xs text-gray-500">Downloading {{ c.model }}: {{ pct }}%{% if pull.total %} of {{ (pull.total / 1e9)|round(2) }} GB{% endif %}. You can leave this page.</p>
+  {% elif pull.get('state') == 'failed' and pull.get('model') == c.model %}
+    <p class="text-sm text-red-700" role="alert">The last download failed: {{ pull.error }}</p>
+  {% endif %}
+  <div class="flex flex-wrap items-center gap-2">
+    {% if st.reachable and not st.downloaded and not downloading %}
+    <button type="button" class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+            hx-post="/admin/system/ai/pull" hx-target="#ai-status" hx-swap="outerHTML">Download model</button>
+    {% endif %}
+    {% if st.downloaded %}
+    <button type="button" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-gray-50"
+            hx-post="/admin/system/ai/test" hx-target="#ai-test" hx-swap="innerHTML">Try it</button>
+    {% endif %}
+    <span id="ai-test" aria-live="polite"></span>
+  </div>
+</div>

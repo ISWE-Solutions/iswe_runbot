@@ -186,3 +186,10 @@ html.is-busy body { cursor: progress; }
 .manual-body th { background: var(--surface-soft); font-weight: 700; }
 .manual-body blockquote { border-left: 3px solid var(--iswe-navy); padding-left: .9rem; color: var(--muted); }
 mark { background: #fef08a; color: inherit; padding: 0 .1rem; border-radius: 2px; }
+
+/* AI assistant (Explain this failure, System > AI assistant) */
+.ai-card { margin-top: 1rem; border: 1px solid #c7d2fe; background: #f8faff; border-radius: 10px; padding: 1rem 1.25rem; }
+.ai-card h3 { color: #3730a3; }
+.ai-answer h1, .ai-answer h2, .ai-answer h3 { font-size: .95rem; font-weight: 700; margin: .9rem 0 .3rem; color: var(--ink); }
+.ai-progress { height: 6px; border-radius: 3px; background: #e5e7eb; overflow: hidden; }
+.ai-progress > span { display: block; height: 100%; background: var(--iswe-navy); transition: width .5s ease; }

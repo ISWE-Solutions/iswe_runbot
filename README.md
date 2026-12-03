@@ -191,6 +191,15 @@ failing or pass again) to every channel you set up: Slack, Microsoft Teams (a ch
 (Mattermost, n8n, Zapier, your own service) and email addresses. Webhook URLs are stored
 encrypted. Each channel has a **Send test** button.
 
+## AI assistant (optional)
+
+System → AI assistant switches on a small AI model that runs on this server (the `ollama`
+service; nothing leaves the server). Failed builds then get **Explain this failure**: the model
+reads the build's diagnosis and the end of its log and suggests a fix. Press **Download model**
+once (`qwen2.5-coder:1.5b`, about 1 GB). While it is on, its memory (**Memory to keep free for the
+model**) is kept free when fitting previews. `AI_MEMORY_LIMIT` in `.env` caps the service (3g).
+Locally the service starts only with `docker compose --profile ai up -d`.
+
 ## Email
 
 Open System → Mail and enter the SMTP server (for Microsoft 365: `smtp.office365.com`, port 587,

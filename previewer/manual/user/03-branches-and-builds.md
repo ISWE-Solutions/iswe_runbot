@@ -120,6 +120,13 @@ The build log, streamed live while the build runs. **Follow output** keeps it sc
 
 The branch, full commit, Odoo version and Docker image, database, container, preview address, when it was queued, started and finished (and how long it took), the last visit, the dependencies fetched with their commits, and the **Error summary** of a failed build.
 
+## Explain this failure
+<!-- for: developer, tester -->
+
+When the AI assistant is switched on ([System > AI assistant](#ai-assistant)), the bottom of a failed build's **Why it failed** tab has an **AI suggestion** box with **Explain this failure**. Press it to have the AI model read this build's diagnosis and the end of its log and answer, in plain words, **What went wrong**, **Where** and **How to fix it**. It takes up to a minute; the button spins meanwhile.
+
+The answer is kept with the build, so everyone who opens the build sees it; **Ask again** asks for a fresh one. Treat it as a suggestion from a small model: check it against the log before you change code. If the assistant is busy with another question, you are asked to try again in a minute.
+
 ## Python packages your modules need
 
 Some modules need Python packages that plain Odoo does not include, such as `httpx` or `numpy`. You do not have to install them yourself: every build installs them automatically before Odoo starts.

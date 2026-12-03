@@ -214,7 +214,7 @@ def help_for(route_path: str | None, tab: str | None = None) -> str | None:
 def _tab_section(part: Part, tab: str) -> str:
     """The System section that documents this tab (its title names the tab)."""
     labels = {"queue": "build queue", "tasks": "scheduled tasks", "templates": "base databases",
-              "jobs": "recent jobs", "sign-in": "sign-in"}
+              "jobs": "recent jobs", "sign-in": "sign-in", "ai": "ai assistant"}
     want = labels.get(tab, tab.replace("-", " ").lower())
     return next((s.id for s in part.sections if want in s.title.lower()), f"part-{part.slug}")
 
