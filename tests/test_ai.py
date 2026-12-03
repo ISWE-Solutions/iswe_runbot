@@ -221,3 +221,19 @@ def test_explain_reports_busy_and_refuses_builds_that_did_not_fail(s, user_clien
     build.status = "running"
     s.commit()
     assert "Only failed builds" in user_client.post(f"/builds/{build.id}/explain").text
+
+
+def test_prompt_points_at_the_projects_own_code_and_forbids_scripts():
+    log = '''Traceback (most recent call last):
+  File "/usr/lib/python3/dist-packages/odoo/tools/convert.py", line 541, in _tag_root
+  File "/mnt/src/meal_cej_demo/models/loader.py", line 212, in _load_demo
+  File "/mnt/extra/0/meal_project/models/progress_report.py", line 388, in _check_at_risk_documented
+odoo.exceptions.ValidationError: cannot be reported as At Risk'''
+    assert ai.own_frames(log) == ["meal_cej_demo/models/loader.py:212 in _load_demo",
+                                  "meal_project/models/progress_report.py:388 in _check_at_risk_documented"]
+    prompt = ai.build_prompt(project="MEAL", branch="main", version="19.0", edition="enterprise", commit="abc1234",
+                             findings=[], error_summary="", plan="", log_tail=log)
+    assert "Own code in the traceback (most recent last):\n- meal_cej_demo/models/loader.py:212 in _load_demo" in prompt
+    assert ai.own_frames("no traceback here") == []
+    for rule in ("Do not write example scripts", "Do not suggest checking XML syntax", "Own code in the traceback"):
+        assert rule in ai.SYSTEM_PROMPT

@@ -26,14 +26,36 @@ ANSWER_TIMEOUT = 240
 LOG_TAIL_CHARS = 7000
 MODEL_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]*(:[a-z0-9._-]+)?$")
 
-SYSTEM_PROMPT = (
-    "You help developers at ISWE Solutions fix a failed build of custom Odoo modules in the Previewer, "
-    "which installs a Git branch's modules into a fresh Odoo database. Answer in short Markdown with "
-    "three headings: 'What went wrong' (one or two sentences), 'Where' (module, file and line, only "
-    "if the log shows them), 'How to fix it' (concrete steps; a short code or XML snippet if it helps). "
-    "Use only facts from the build details below; never invent file names, fields or modules. "
-    "If the cause is unclear, say so and say what to look at in the log."
-)
+SYSTEM_PROMPT = """\
+You help developers at ISWE Solutions fix a failed build of custom Odoo modules in the Previewer, which \
+installs a Git branch's modules into a fresh Odoo database. Answer in short Markdown with three headings: \
+"What went wrong", "Where" and "How to fix it".
+
+Rules:
+- Use only facts from the build details. Never invent files, fields, methods or modules.
+- The fix belongs in the project's own code. When "Own code in the traceback" is given, start from its \
+last line: that is where the project's code was running when it failed.
+- A ValidationError or UserError while loading data means the data, or the code that creates it, breaks \
+one of the module's own rules. Quote the rule from the message and say how to change the data or that code \
+so it meets the rule.
+- Do not suggest checking XML syntax unless the error is an XML syntax error.
+- Do not write example scripts, test code or general checklists. Show a snippet only for the exact change \
+to make, at most 15 lines.
+- If the cause is unclear, say so and name the log line to look at."""
+
+_OWN_FRAME = re.compile(r'File "(/mnt/(?:src|extra/\d+)/[^"]+)", line (\d+), in (\S+)')
+
+
+def own_frames(log: str, limit: int = 6) -> list[str]:
+    """Traceback lines in the project's own code (exported under /mnt/src or /mnt/extra/<n>),
+    most recent last, as 'module/file.py:line in function'."""
+    out = []
+    for path, line, func in _OWN_FRAME.findall(log):
+        rel = re.sub(r"^/mnt/(?:src|extra/\d+)/", "", path)
+        item = f"{rel}:{line} in {func}"
+        if not out or out[-1] != item:
+            out.append(item)
+    return out[-limit:]
 
 
 class AIError(Exception):
@@ -206,6 +228,9 @@ def build_prompt(*, project: str, branch: str, version: str, edition: str, commi
         parts.append("The Previewer's own diagnosis:\n" + "\n".join(lines))
     if error_summary:
         parts.append("Error summary:\n" + error_summary.strip()[:1500])
+    frames = own_frames(log_tail)
+    if frames:
+        parts.append("Own code in the traceback (most recent last):\n" + "\n".join(f"- {f}" for f in frames))
     parts.append("End of the build log:\n```\n" + log_tail[-LOG_TAIL_CHARS:] + "\n```")
     parts.append("Explain the failure and how to fix it.")
     return "\n\n".join(parts)
