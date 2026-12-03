@@ -182,7 +182,10 @@ def ensure_image(base_image: str, version: str, requirements: str, log: BuildLog
         " && echo 'pip installs:' $(cat /tmp/install.txt)"
         " && if grep -q . /tmp/install.txt; then"
         " F=$(pip3 install --help | grep -q break-system-packages && echo --break-system-packages);"
-        " pip3 install --no-cache-dir $F -r /tmp/install.txt; fi\nUSER odoo\n"
+        " pip3 install --no-cache-dir $F -r /tmp/install.txt"
+        # pip cannot replace packages the OS installed (no RECORD file), e.g. Ubuntu's
+        # typing_extensions when httpx needs a newer one: then install alongside them instead.
+        " || pip3 install --no-cache-dir $F --ignore-installed -r /tmp/install.txt; fi\nUSER odoo\n"
     ).encode()
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as tar:
