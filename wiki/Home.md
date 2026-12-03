@@ -6,3 +6,5 @@ Previewer turns every branch of a GitHub repository of custom Odoo modules into 
 - **[User manual](User-Manual)**: How every screen of the Previewer works, one section at a time.
 - **[Getting started](Getting-Started)**: Your first day with the Previewer, as a short numbered path for each kind of user.
 - **[Training manual](Training-Manual)**: A course for testers, developers, admins and server admins, with exercises you can safely do on the live Previewer or on a practice install.
+
+**[Technical documentation](Technical-Documentation)**: how the Previewer works, and how to run, deploy and develop it. Copied from the Previewer's documentation in Backstage.

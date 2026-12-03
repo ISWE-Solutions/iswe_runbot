@@ -112,6 +112,24 @@ def test_wiki_copies_match_the_manual():
             f"wiki/{name} is out of date: run `python -m previewer.cli manual-wiki`"
 
 
+def test_wiki_home_and_sidebar_link_the_technical_documentation(tmp_path):
+    sections = manual.tech_sections()
+    assert ("Using it", "Technical-Documentation#using-it") in sections
+    assert all((manual.WIKI_DIR / f"{link.partition('#')[0]}.md").exists() for _, link in sections)
+    pages = manual.wiki_pages()
+    assert "](Technical-Documentation)" in pages["Home.md"]
+    sidebar = pages["_Sidebar.md"]
+    assert "**[Technical documentation](Technical-Documentation)**" in sidebar
+    assert all(f"- [{title}]({link})" in sidebar for title, link in sections)
+
+    index = tmp_path / "Technical-Documentation.md"
+    index.write_text("# Technical documentation\n\n## How it works\n\n- [A](Docs-A)\n\n"
+                     "## [Known issues and limits](Docs-Known-Issues)\n", encoding="utf-8")
+    assert manual.tech_sections(index) == [("How it works", "Technical-Documentation#how-it-works"),
+                                           ("Known issues and limits", "Docs-Known-Issues")]
+    assert manual.tech_sections(tmp_path / "missing.md") == []
+
+
 def test_parsing_of_sections_audiences_links_and_diagrams():
     intro, blocks = manual._blocks("Intro.\n\n## First {#gs-first}\n<!-- for: tester, developer -->\nBody "
                                    "[x](#gs-two) [y](manual:user#part-system)\n\n```\n## not a heading\n```\n"

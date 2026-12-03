@@ -150,10 +150,14 @@ Dashboard: http://preview.localhost (browsers and curl resolve `*.localhost` to 
   manual = `manual/getting-started.md`, `manual/training.md`. Sections are `## Title {#id}` (ids unique across the
   library) with an optional `<!-- for: tester, developer, admin, server -->` line; links `[t](#id)` /
   `[t](manual:<book>#id)`; ```mermaid blocks start with `%% title: …`. `tests/test_web_manual.py` checks every
-  screen, System tab, setting and alert channel is documented, links and ids resolve, and `wiki/*.md` match: after
-  editing the manual run `docker compose exec app python -m previewer.cli manual-wiki`, and
+  screen, System tab, setting and alert channel is documented, links and ids resolve, and the manuals' `wiki/*.md`
+  copies match: after editing the manual run `docker compose exec app python -m previewer.cli manual-wiki`, and
   `scripts/publish-wiki.sh` after pushing to update the GitHub wiki. The Help link on each page
   comes from `covers` (`manual.help_for`). New screen, field or behaviour = update the manual in the same change.
+- Wiki technical pages (`wiki/Docs-*.md`, `wiki/Technical-Documentation.md`, `wiki/images/`) are copies of the
+  Backstage TechDocs in `iswe-backstage/previewer` (edit those, never the copies): run
+  `python scripts/techdocs_to_wiki.py [path/to/iswe-backstage/previewer]` (stdlib only; defaults to the checkout
+  next to this one), then `manual-wiki`, so Home and `_Sidebar.md` list the index's sections.
 - AI assistant (`ai.py`): off until `ai_enabled`; compose service `ollama` (control network only, models in
   DATA_DIR/ollama, dev: `--profile ai`). It borrows the build slot's memory, never the previews': answers only when no
   build is `building` (`ai.check_build_slot`), `keep_alive: 0` unloads the model after each answer, and the worker's
